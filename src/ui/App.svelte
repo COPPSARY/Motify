@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { t } from "../i18n";
+  import LangSwitch from "../i18n/LangSwitch.svelte";
   import type { AppMode } from "../app/mode";
   import {
     BRAND_ROUTE,
@@ -6521,7 +6523,7 @@ Voice over direction: ${voiceNote}`
               <nav
                 id="motify-navigation"
                 class="me-sidebar-home"
-                aria-label="Motify navigation"
+                aria-label={$t.nav.aria}
               >
                 <div class="me-sidebar-brand">
                   <span class="me-sidebar-brand-lockup">
@@ -6532,7 +6534,7 @@ Voice over direction: ${voiceNote}`
                     bind:this={mobileSidebarClose}
                     type="button"
                     class="me-sidebar-close"
-                    aria-label="Close navigation"
+                    aria-label={$t.nav.close}
                     on:click={() => closeMobileSidebar()}
                   >
                     <X size={19} />
@@ -6545,7 +6547,7 @@ Voice over direction: ${voiceNote}`
                     aria-current={centerPage === "create" ? "page" : undefined}
                     on:click={() => openPage("create")}
                   >
-                    <SquarePen size={16} /><span>Create</span>
+                    <SquarePen size={16} /><span>{$t.nav.create}</span>
                   </button>
                   <button
                     class="me-sidebar-link"
@@ -6553,8 +6555,8 @@ Voice over direction: ${voiceNote}`
                     aria-current={centerPage === "footage" ? "page" : undefined}
                     on:click={() => openPage("footage")}
                   >
-                    <Film size={16} /><span>AI Video Editor</span><span
-                      class="fx-beta">Beta</span
+                    <Film size={16} /><span>{$t.nav.videoEditor}</span><span
+                      class="fx-beta">{$t.nav.beta}</span
                     >
                   </button>
                   <button
@@ -6563,8 +6565,8 @@ Voice over direction: ${voiceNote}`
                     aria-current={centerPage === "psd" ? "page" : undefined}
                     on:click={() => openPage("psd")}
                   >
-                    <Layers3 size={16} /><span>PSD to Video</span><span
-                      class="fx-beta">Beta</span
+                    <Layers3 size={16} /><span>{$t.nav.psd}</span><span
+                      class="fx-beta">{$t.nav.beta}</span
                     >
                   </button>
                   <button
@@ -6573,7 +6575,7 @@ Voice over direction: ${voiceNote}`
                     aria-current={centerPage === "videos" ? "page" : undefined}
                     on:click={() => openPage("videos")}
                   >
-                    <LayoutGrid size={16} /><span>My Videos</span>
+                    <LayoutGrid size={16} /><span>{$t.nav.myVideos}</span>
                   </button>
                   <button
                     class="me-sidebar-link"
@@ -6584,10 +6586,11 @@ Voice over direction: ${voiceNote}`
                     data-tour="nav-prompts"
                     on:click={() => openPage("templates")}
                   >
-                    <FolderOpen size={16} /><span>Prompt Templates</span>
+                    <FolderOpen size={16} /><span>{$t.nav.promptTemplates}</span
+                    >
                   </button>
                   <a class="me-sidebar-link" href={BRAND_ROUTE}>
-                    <Dna size={16} /><span>Brand Kit</span>
+                    <Dna size={16} /><span>{$t.nav.brandKit}</span>
                   </a>
                 </div>
 
@@ -6595,7 +6598,7 @@ Voice over direction: ${voiceNote}`
                   class="me-sidebar-recents"
                   aria-labelledby="sidebar-recents-title"
                 >
-                  <h2 id="sidebar-recents-title">Recents</h2>
+                  <h2 id="sidebar-recents-title">{$t.nav.recents}</h2>
                   <div class="me-sidebar-recent-list">
                     {#each sidebarProjects.slice(0, 5) as project (project.id)}
                       <button
@@ -6608,7 +6611,7 @@ Voice over direction: ${voiceNote}`
                       </button>
                     {:else}
                       {#if recentsLoaded}
-                        <p>No saved videos yet.</p>
+                        <p>{$t.nav.noVideos}</p>
                       {:else}
                         {#each [72, 58, 66] as width (width)}
                           <span
@@ -6626,13 +6629,13 @@ Voice over direction: ${voiceNote}`
                   {#if currentUser}
                     <div class="me-sidebar-account-row">
                       <CreditCard size={15} />
-                      <span>Credits</span>
+                      <span>{$t.nav.credits}</span>
                       <CreditsBadge />
                     </div>
                     <div class="me-sidebar-account-row">
-                      <Gift size={15} /><span>Plan</span>
+                      <Gift size={15} /><span>{$t.nav.plan}</span>
                       <small class="me-sidebar-plan"
-                        >{activePlan ?? "Free"}</small
+                        >{activePlan ?? $t.nav.free}</small
                       >
                     </div>
                     <!-- Refer a friend is paused for now; ReferralButton.svelte is kept for when it returns. -->
@@ -6656,21 +6659,24 @@ Voice over direction: ${voiceNote}`
                             role="menuitem"
                             on:click={() => openPage("settings")}
                           >
-                            <Settings size={15} /> Settings
+                            <Settings size={15} />
+                            {$t.nav.settings}
                           </button>
                           <button
                             type="button"
                             role="menuitem"
                             on:click={() => openPage("support")}
                           >
-                            <LifeBuoy size={15} /> Support
+                            <LifeBuoy size={15} />
+                            {$t.nav.support}
                           </button>
                           <button
                             type="button"
                             role="menuitem"
                             on:click={signOutOfMotify}
                           >
-                            <LogOut size={15} /> Sign out
+                            <LogOut size={15} />
+                            {$t.nav.signOut}
                           </button>
                         </div>
                       {/if}
@@ -6697,7 +6703,7 @@ Voice over direction: ${voiceNote}`
                       class="me-sidebar-signin"
                       on:click={() => openAuthDialog("signin")}
                     >
-                      Sign in
+                      {$t.nav.signIn}
                     </button>
                   {/if}
                   <a
@@ -6707,8 +6713,9 @@ Voice over direction: ${voiceNote}`
                     target="_blank"
                     rel="noopener"
                   >
-                    <Crown size={15} /><span>Upgrade</span>
+                    <Crown size={15} /><span>{$t.nav.upgrade}</span>
                   </a>
+                  <LangSwitch />
                 </div>
               </nav>
             {/if}
@@ -6718,7 +6725,7 @@ Voice over direction: ${voiceNote}`
               type="button"
               class="me-mobile-sidebar-backdrop"
               class:me-mobile-sidebar-open={mobileSidebarOpen}
-              aria-label="Close navigation"
+              aria-label={$t.nav.close}
               tabindex={mobileSidebarOpen ? 0 : -1}
               on:click={() => closeMobileSidebar()}
             ></button>
@@ -6849,7 +6856,7 @@ Voice over direction: ${voiceNote}`
               <button
                 bind:this={mobileSidebarTrigger}
                 type="button"
-                aria-label="Open navigation"
+                aria-label={$t.nav.open}
                 aria-controls="motify-navigation"
                 aria-expanded={mobileSidebarOpen}
                 on:click={openMobileSidebar}
@@ -6869,7 +6876,7 @@ Voice over direction: ${voiceNote}`
                   type="button"
                   class="me-page-back"
                   on:click={() => (page = null)}
-                  ><ArrowLeft size={15} /> Back to video</button
+                  ><ArrowLeft size={15} /> {$t.entries.backToVideo}</button
                 >
               {/if}
               {#if centerPage === "create"}
@@ -6889,13 +6896,11 @@ Voice over direction: ${voiceNote}`
                           >
                           <span class="fx-entry__text">
                             <strong
-                              >AI Video Editor <span class="fx-beta">Beta</span
+                              >{$t.entries.editor}
+                              <span class="fx-beta">{$t.entries.beta}</span
                               ></strong
                             >
-                            <small
-                              >Your clips cut into a video with Khmer subtitles,
-                              cards and music.</small
-                            >
+                            <small>{$t.entries.editorBody}</small>
                           </span>
                           <ArrowRight
                             size={16}
@@ -6917,13 +6922,11 @@ Voice over direction: ${voiceNote}`
                           />
                           <span class="fx-entry__text">
                             <strong
-                              >PSD to Video <span class="fx-beta">Beta</span
+                              >{$t.entries.psd}
+                              <span class="fx-beta">{$t.entries.beta}</span
                               ></strong
                             >
-                            <small
-                              >A Photoshop file animated layer by layer, every
-                              layer still editable.</small
-                            >
+                            <small>{$t.entries.psdBody}</small>
                           </span>
                           <ArrowRight
                             size={16}
@@ -6964,14 +6967,13 @@ Voice over direction: ${voiceNote}`
               {:else if centerPage === "films"}
                 <section class="me-page-body" aria-labelledby="templates-title">
                   <header class="me-page-header">
-                    <h1 id="templates-title">Templates</h1>
+                    <h1 id="templates-title">{$t.pages.templatesTitle}</h1>
                     <p>
-                      Open a finished film, then ask Tiffy to make it yours.
-                      Rather start from a written brief? Try the
+                      {$t.pages.templatesLead}
                       <a
                         href={motifySiteHref("/resources/prompt-templates")}
                         target="_blank"
-                        rel="noopener">prompt templates ↗</a
+                        rel="noopener">{$t.pages.promptTemplatesLink}</a
                       >.
                     </p>
                   </header>
@@ -6979,12 +6981,12 @@ Voice over direction: ${voiceNote}`
                     <Search size={15} />
                     <input
                       type="search"
-                      placeholder="Search templates…"
-                      aria-label="Search templates"
+                      placeholder={$t.pages.searchTemplates}
+                      aria-label={$t.pages.searchTemplates}
                       bind:value={templateQuery}
                     />
                   </label>
-                  <div class="me-chip-row" aria-label="Template categories">
+                  <div class="me-chip-row" aria-label={$t.pages.categoriesAria}>
                     {#each ["All", ...templateCategories] as category (category)}
                       <button
                         type="button"
@@ -6993,7 +6995,8 @@ Voice over direction: ${voiceNote}`
                         aria-pressed={templateCategory === category}
                         on:click={() =>
                           (templateCategory = category as
-                            TemplateCategory | "All")}>{category}</button
+                            TemplateCategory | "All")}
+                        >{category === "All" ? $t.pages.all : category}</button
                       >
                     {/each}
                   </div>
@@ -7002,7 +7005,10 @@ Voice over direction: ${voiceNote}`
                       <button
                         type="button"
                         class="me-template-card"
-                        aria-label={`Open the ${template.name} template`}
+                        aria-label={$t.pages.openTemplate.replace(
+                          "{name}",
+                          template.name,
+                        )}
                         aria-busy={openingTemplate === template.id}
                         disabled={openingTemplate !== null}
                         on:click={() => openTemplate(template)}
@@ -7017,7 +7023,7 @@ Voice over direction: ${voiceNote}`
                           {#if openingTemplate === template.id}
                             <span class="me-template-opening"
                               ><span class="me-spinner" aria-hidden="true"
-                              ></span>Opening…</span
+                              ></span>{$t.pages.opening}</span
                             >
                           {/if}
                         </span>
@@ -7033,7 +7039,7 @@ Voice over direction: ${voiceNote}`
                       </button>
                     {:else}
                       <p class="me-page-empty">
-                        No templates match your search.
+                        {$t.pages.noTemplates}
                       </p>
                     {/each}
                   </div>
@@ -7041,8 +7047,8 @@ Voice over direction: ${voiceNote}`
               {:else if centerPage === "templates"}
                 <section class="me-page-body" aria-labelledby="prompts-title">
                   <header class="me-page-header">
-                    <h1 id="prompts-title">Prompt Templates</h1>
-                    <p>Copy a prompt, make it yours, paste it into Tiffy.</p>
+                    <h1 id="prompts-title">{$t.pages.promptsTitle}</h1>
+                    <p>{$t.pages.promptsLead}</p>
                   </header>
                   <PromptTemplatesPanel
                     initialCategories={templateInterests}
@@ -7056,9 +7062,9 @@ Voice over direction: ${voiceNote}`
                   aria-labelledby="music-title"
                 >
                   <header class="me-page-header">
-                    <h1 id="music-title">Music</h1>
+                    <h1 id="music-title">{$t.pages.musicTitle}</h1>
                     <p>
-                      Pick a song and Tiffy will score your next video to it.
+                      {$t.pages.musicLead}
                     </p>
                   </header>
                   <div class="me-library">
@@ -7078,8 +7084,8 @@ Voice over direction: ${voiceNote}`
                   aria-labelledby="assets-title"
                 >
                   <header class="me-page-header">
-                    <h1 id="assets-title">Assets</h1>
-                    <p>Your images and logos, ready to drop into a video.</p>
+                    <h1 id="assets-title">{$t.pages.assetsTitle}</h1>
+                    <p>{$t.pages.assetsLead}</p>
                   </header>
                   <div class="me-library">
                     <AssetsPanel
@@ -7096,7 +7102,7 @@ Voice over direction: ${voiceNote}`
               {:else if centerPage === "videos"}
                 <section
                   class="me-page-body me-videos-page"
-                  aria-label="My Videos"
+                  aria-label={$t.nav.myVideos}
                 >
                   <div class="me-videos-host" bind:this={videosHost}></div>
                 </section>
@@ -7106,7 +7112,7 @@ Voice over direction: ${voiceNote}`
                   aria-labelledby="billing-title"
                 >
                   <header class="me-page-header">
-                    <h1 id="billing-title">Billing</h1>
+                    <h1 id="billing-title">{$t.pages.billingTitle}</h1>
                   </header>
                   {#if currentUser}
                     <BillingPage
@@ -7129,11 +7135,9 @@ Voice over direction: ${voiceNote}`
                   aria-labelledby="support-title"
                 >
                   <header class="me-page-header">
-                    <h1 id="support-title">Support</h1>
+                    <h1 id="support-title">{$t.pages.supportTitle}</h1>
                     <p>
-                      Stuck on a video, a payment, or something that looks
-                      broken? We read every message and usually reply within one
-                      business day.
+                      {$t.pages.supportLead}
                     </p>
                   </header>
                   <div class="me-settings-card me-support-card">
@@ -7141,39 +7145,32 @@ Voice over direction: ${voiceNote}`
                       ><Mail size={18} /></span
                     >
                     <div class="me-support-copy">
-                      <h2>Email us</h2>
+                      <h2>{$t.pages.emailUs}</h2>
                       <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
                     </div>
                     <button
                       type="button"
                       class="me-support-copy-btn"
-                      aria-label="Copy support email address"
+                      aria-label={$t.pages.copyEmail}
                       on:click={copySupportEmail}
                     >
-                      {#if supportEmailCopied}<Check size={14} /> Copied{:else}<Copy
-                          size={14}
-                        /> Copy{/if}
+                      {#if supportEmailCopied}<Check size={14} />
+                        {$t.pages.copied}{:else}<Copy size={14} />
+                        {$t.pages.copy}{/if}
                     </button>
                   </div>
                   <div class="me-settings-card">
-                    <h2>To help us help you faster</h2>
+                    <h2>{$t.pages.helpFaster}</h2>
                     <ul class="me-support-list">
-                      <li>The email address you sign in with.</li>
-                      <li>
-                        Which video it's about — its name, or the link from your
-                        address bar.
-                      </li>
-                      <li>
-                        What you expected, what happened instead, and a
-                        screenshot if you can.
-                      </li>
-                      <li>For billing, the date and amount of the payment.</li>
+                      {#each $t.pages.helpItems as item (item)}<li>
+                          {item}
+                        </li>{/each}
                     </ul>
                   </div>
                   <a
                     class="me-support-mail"
                     href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Motify support")}`}
-                    ><Mail size={15} /> Write to support</a
+                    ><Mail size={15} /> {$t.pages.writeSupport}</a
                   >
                 </section>
               {:else}
@@ -7182,62 +7179,69 @@ Voice over direction: ${voiceNote}`
                   aria-labelledby="settings-title"
                 >
                   <header class="me-page-header">
-                    <h1 id="settings-title">Settings</h1>
+                    <h1 id="settings-title">{$t.pages.settingsTitle}</h1>
                   </header>
                   {#if currentUser}
                     <div class="me-settings-card">
-                      <h2>Account</h2>
+                      <h2>{$t.pages.account}</h2>
                       <div class="me-settings-row">
-                        <span>Name</span>
+                        <span>{$t.pages.name}</span>
                         <strong>{currentUser.displayName || "—"}</strong>
                       </div>
                       <div class="me-settings-row">
-                        <span>Email</span>
+                        <span>{$t.pages.email}</span>
                         <strong>{currentUser.email}</strong>
+                      </div>
+                      <div class="me-settings-row">
+                        <span>{$t.lang.setting}</span>
+                        <LangSwitch />
                       </div>
                     </div>
                     <div class="me-settings-card">
-                      <h2>Plan & credits</h2>
+                      <h2>{$t.pages.planCredits}</h2>
                       <div class="me-settings-row">
-                        <span>Plan</span>
+                        <span>{$t.pages.plan}</span>
                         <span class="me-settings-value">
                           <strong class="me-sidebar-plan"
-                            >{activePlan ?? "Free"}</strong
+                            >{activePlan ?? $t.nav.free}</strong
                           >
                           <a href={PRICING_URL} target="_blank" rel="noopener"
-                            >{activePlan ? "Change plan" : "Upgrade"}</a
+                            >{activePlan
+                              ? $t.pages.changePlan
+                              : $t.pages.upgrade}</a
                           >
                         </span>
                       </div>
                       <div class="me-settings-row">
-                        <span>Credits</span>
+                        <span>{$t.pages.credits}</span>
                         <CreditsBadge />
                       </div>
                       <div class="me-settings-row">
-                        <span>Invoices</span>
+                        <span>{$t.pages.invoices}</span>
                         <button
                           type="button"
                           class="me-settings-link"
                           on:click={() => openPage("billing")}
-                          >View billing</button
+                          >{$t.pages.viewBilling}</button
                         >
                       </div>
                     </div>
                     <div class="me-settings-card">
-                      <h2>Brand</h2>
+                      <h2>{$t.pages.brand}</h2>
                       <div class="me-settings-row">
                         <span>Brand DNA</span>
-                        <a href={BRAND_ROUTE}>{brandName ?? "Set it up"}</a>
+                        <a href={BRAND_ROUTE}>{brandName ?? $t.pages.setUp}</a>
                       </div>
                     </div>
                     <div class="me-settings-card">
-                      <h2>Help</h2>
+                      <h2>{$t.pages.help}</h2>
                       <div class="me-settings-row">
-                        <span>Product tour</span>
+                        <span>{$t.pages.tour}</span>
                         <button
                           type="button"
                           class="me-settings-link"
-                          on:click={() => void replayTour()}>Replay tour</button
+                          on:click={() => void replayTour()}
+                          >{$t.pages.replayTour}</button
                         >
                       </div>
                     </div>
@@ -7245,7 +7249,7 @@ Voice over direction: ${voiceNote}`
                       type="button"
                       class="me-settings-signout"
                       on:click={signOutOfMotify}
-                      ><LogOut size={15} /> Sign out</button
+                      ><LogOut size={15} /> {$t.pages.signOut}</button
                     >
                   {/if}
                 </section>
@@ -7257,7 +7261,7 @@ Voice over direction: ${voiceNote}`
               <div
                 class="me-local-controls"
                 role="toolbar"
-                aria-label="Editor controls"
+                aria-label={$t.editor.controlsAria}
               >
                 <span class="me-local-brand">Motify</span>
                 <button class="btn" on:click={() => openLocalPanel("presets")}
@@ -7275,19 +7279,19 @@ Voice over direction: ${voiceNote}`
               <FileText size={15} /><span class="file-info__name"
                 >{hasEditorProject
                   ? (cloudProject?.name ?? localProjectName) ||
-                    "Unsaved Motify project"
-                  : "No video open"}</span
+                    $t.editor.unsaved
+                  : $t.editor.noVideo}</span
               >
             </div>
             <div
               class="me-view-controls"
               data-tour="format"
               role="toolbar"
-              aria-label="Canvas view"
+              aria-label={$t.editor.canvasAria}
             >
               <span class="me-view-readout"
                 >{canvasView.width} × {canvasView.height}{framingPending
-                  ? " · framing…"
+                  ? $t.editor.framing
                   : ""}</span
               >
               <span class="me-view-divider" aria-hidden="true"></span>
@@ -7300,7 +7304,7 @@ Voice over direction: ${voiceNote}`
                   data-tooltip={`The design's own size, ${activeComposition.width} × ${activeComposition.height}`}
                   disabled={!hasEditorProject}
                   on:click={() => setCanvasSettings({ aspect: "original" })}
-                  >Original</button
+                  >{$t.editor.original}</button
                 >
               {/if}
               {#each CANVAS_ASPECTS as aspect (aspect)}
@@ -7321,14 +7325,14 @@ Voice over direction: ${voiceNote}`
                   data-tooltip={`Rebuild the layout for ${canvasShapeName(canvasState.aspect)} with Tiffy`}
                   disabled={$generationStore.isActive}
                   on:click={relayoutForCanvas}
-                  ><Sparkles size={13} /> Re-layout</button
+                  ><Sparkles size={13} /> {$t.editor.relayout}</button
                 >
               {/if}
               <span class="me-view-divider" aria-hidden="true"></span>
               <button
                 class="me-view-btn me-tooltip"
-                aria-label="Zoom out"
-                data-tooltip="Zoom out"
+                aria-label={$t.editor.zoomOut}
+                data-tooltip={$t.editor.zoomOut}
                 on:click={() => (zoom = Math.max(0.3, zoom - 0.15))}
                 ><Minus size={14} /></button
               >
@@ -7337,16 +7341,17 @@ Voice over direction: ${voiceNote}`
               >
               <button
                 class="me-view-btn me-tooltip"
-                aria-label="Zoom in"
-                data-tooltip="Zoom in"
+                aria-label={$t.editor.zoomIn}
+                data-tooltip={$t.editor.zoomIn}
                 on:click={() => (zoom = Math.min(1.7, zoom + 0.15))}
                 ><Plus size={14} /></button
               >
               <span class="me-view-divider" aria-hidden="true"></span>
               <button
                 class="me-view-btn me-view-text-btn me-tooltip"
-                data-tooltip="Fit to screen"
-                on:click={fitPreview}><Maximize2 size={13} /> Fit</button
+                data-tooltip={$t.editor.fitScreen}
+                on:click={fitPreview}
+                ><Maximize2 size={13} /> {$t.editor.fit}</button
               >
             </div>
             <div class="actions">
@@ -7360,29 +7365,31 @@ Voice over direction: ${voiceNote}`
                   role="status"
                   aria-live="polite"
                   >{footageSaveState === "saving"
-                    ? "Saving…"
+                    ? $t.editor.saving
                     : footageSaveState === "unsaved"
-                      ? "Unsaved changes"
-                      : "All changes saved"}</span
+                      ? $t.editor.unsavedChanges
+                      : $t.editor.allSaved}</span
                 >
               {/if}
               <button
                 class="btn"
-                title="Save project (Ctrl+S)"
+                title={$t.editor.saveTitle}
                 on:click={saveNow}
                 disabled={!hasEditorProject}
-                ><Save size={15} /><span>Save</span></button
+                ><Save size={15} /><span>{$t.editor.save}</span></button
               >
               <button
                 class="btn btn-primary export-action me-tooltip"
                 data-tour="export"
-                aria-label="Export video"
-                data-tooltip="Choose format, resolution and quality"
+                aria-label={$t.editor.exportAria}
+                data-tooltip={$t.editor.exportHint}
                 on:click={openExportDialog}
                 disabled={!hasEditorProject || exporting}
               >
                 <Download size={15} /><span
-                  >{exporting ? exportStatus || "Rendering…" : "Export"}</span
+                  >{exporting
+                    ? exportStatus || $t.editor.rendering
+                    : $t.editor.export}</span
                 >
               </button>
             </div>
@@ -7396,7 +7403,7 @@ Voice over direction: ${voiceNote}`
               data-ph-no-autocapture
               bind:this={previewStage}
               role="application"
-              aria-label="Composition preview"
+              aria-label={$t.editor.previewAria}
               tabindex="0"
               class:me-dragging={selectionDrag?.mode === "move"}
               on:pointerdown|capture={pressPreview}
@@ -7414,8 +7421,8 @@ Voice over direction: ${voiceNote}`
                 <!-- The AI's reading of the clips and the decisions it is making, over the video. -->
                 <FootageThinking
                   title={footageWork.mode === "cut"
-                    ? "Motify is cutting your video"
-                    : "Motify is editing"}
+                    ? $t.editor.cutting
+                    : $t.editor.editing}
                   lines={thinkingLines(
                     footageEdit.clips.map(
                       (clip) => $clipStatuses[clip.assetId],
@@ -7429,8 +7436,11 @@ Voice over direction: ${voiceNote}`
                 <div class="fx-stage-making" role="status">
                   <span class="me-spinner" aria-hidden="true"></span>
                   {footageGeneratingCards === 1
-                    ? "Generating 1 motion graphic"
-                    : `Generating ${footageGeneratingCards} motion graphics`}
+                    ? $t.editor.generatingOne
+                    : $t.editor.generatingMany.replace(
+                        "{n}",
+                        String(footageGeneratingCards),
+                      )}
                 </div>
               {/if}
               {#if footageMode}
@@ -7568,14 +7578,14 @@ Voice over direction: ${voiceNote}`
                               <input
                                 bind:this={elementPromptInput}
                                 bind:value={elementPromptDraft}
-                                aria-label="Describe a change to this element"
+                                aria-label={$t.editor.describeChange}
                                 placeholder={`Edit ${selectedEditorGroup?.label ?? "this element"}…`}
                                 disabled={$generationStore.isActive}
                                 on:keydown={elementPromptKeydown}
                               />
                               <button
                                 type="submit"
-                                aria-label="Send edit to Tiffy"
+                                aria-label={$t.editor.sendEdit}
                                 disabled={!elementPromptDraft.trim() ||
                                   $generationStore.isActive}
                                 ><ArrowUp size={14} /></button
@@ -7586,7 +7596,7 @@ Voice over direction: ${voiceNote}`
                               type="button"
                               class="me-selection-ai__trigger"
                               aria-label="Edit this element with AI"
-                              title="Edit with AI"
+                              title={$t.editor.editWithAi}
                               disabled={$generationStore.isActive}
                               on:click={toggleElementPrompt}
                               ><Sparkles size={14} /></button
@@ -7662,7 +7672,7 @@ Voice over direction: ${voiceNote}`
           {/if}
           <section
             class="me-scene-bar"
-            aria-label="Scenes"
+            aria-label={$t.editor.scenes}
             hidden={footageMode}
           >
             <div class="me-scene-bar__transport">
@@ -7755,15 +7765,14 @@ Voice over direction: ${voiceNote}`
                     <button
                       class="me-timeline-back me-tooltip"
                       on:click={showProjectTimeline}
-                      aria-label="Back to all scenes"
-                      data-tooltip="Back to all scenes"
+                      aria-label={$t.editor.backToScenes}
+                      data-tooltip={$t.editor.backToScenes}
                       ><ArrowLeft size={14} /></button
                     >
                     <Layers3 size={14} /><span>{selectedScene()?.label}</span>
                   {:else}
-                    <Layers3 size={14} /><span>All scenes</span><small
-                      >Master timeline</small
-                    >
+                    <Layers3 size={14} /><span>{$t.editor.allScenes}</span
+                    ><small>Master timeline</small>
                   {/if}
                 </div>
                 <div class="me-timeline-actions"></div>
@@ -7972,8 +7981,8 @@ Voice over direction: ${voiceNote}`
                                 <Upload size={13} />
                                 <span
                                   >{uploadingMedia
-                                    ? "Uploading..."
-                                    : "Replace image"}</span
+                                    ? $t.editor.uploading
+                                    : $t.editor.replaceImage}</span
                                 >
                                 <input
                                   type="file"

@@ -34,6 +34,7 @@
   color-scheme: dark;
   font-family:
     "Inter Variable",
+    "Kantumruy Pro Variable",
     Inter,
     -apple-system,
     BlinkMacSystemFont,
@@ -297,4 +298,16 @@ button {
   .export-action {
     min-width: 32px;
   }
+}
+
+/*
+ * Khmer. The app opens in Khmer. Kantumruy Pro sits after each Latin font in
+ * the stacks, so it draws the Khmer glyphs. Khmer takes no letter-spacing.
+ */
+:lang(km) :where(button, input, textarea, select) {
+  font-family: inherit;
+}
+
+:root:lang(km) * {
+  letter-spacing: 0 !important;
 }

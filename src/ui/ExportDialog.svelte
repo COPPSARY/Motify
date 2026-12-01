@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { t } from "../i18n";
   import { ArrowRight, Download, X } from "lucide-svelte";
   import { ASPECT_NAMES, aspectLabel } from "../composition/aspect-names";
   import {
@@ -147,11 +148,11 @@
   >
     <button
       class="export-close"
-      aria-label="Close"
+      aria-label={$t.exportDialog.close}
       disabled={exporting}
       on:click={onClose}><X size={16} /></button
     >
-    <h3 id="export-title">Export settings</h3>
+    <h3 id="export-title">{$t.exportDialog.title}</h3>
 
     {#if exporting}
       <canvas
@@ -165,7 +166,7 @@
       <div
         class="export-bar"
         role="progressbar"
-        aria-label="Export progress"
+        aria-label={$t.exportDialog.progress}
         aria-valuemin="0"
         aria-valuemax="100"
         aria-valuenow={percent}
@@ -173,18 +174,22 @@
         <span style={`width:${percent}%`}></span>
       </div>
       <p class="export-sub" aria-live="polite">
-        {statusText || "Preparing…"}{etaSeconds === undefined
+        {statusText || $t.exportDialog.preparing}{etaSeconds === undefined
           ? ""
-          : ` · ${formatDuration(etaSeconds)} left`}
+          : ` · ${formatDuration(etaSeconds)} ${$t.exportDialog.left}`}
       </p>
-      <button class="export-secondary" on:click={onCancel}>Cancel</button>
+      <button class="export-secondary" on:click={onCancel}
+        >{$t.exportDialog.cancel}</button
+      >
     {:else if result}
       <p class="export-sub">{result.name} · {formatBytes(result.bytes)}</p>
       <p class="export-sub">{result.detail}</p>
       <div class="export-row-buttons">
-        <button class="export-secondary" on:click={onClose}>Done</button>
+        <button class="export-secondary" on:click={onClose}
+          >{$t.exportDialog.done}</button
+        >
         <button class="export-primary" on:click={() => onDownload(result!)}
-          ><Download size={15} /> Download</button
+          ><Download size={15} /> {$t.exportDialog.download}</button
         >
       </div>
     {:else}
@@ -192,13 +197,15 @@
         {#if isStill}
           {size.width}×{size.height}
         {:else}
-          Estimated output file size
+          {$t.exportDialog.estimate}
           <span class="export-chip">≈ {formatBytes(estimate.bytes)}</span>
         {/if}
       </p>
 
       <div class="export-field">
-        <label class="export-label" for="export-name">File name</label>
+        <label class="export-label" for="export-name"
+          >{$t.exportDialog.fileName}</label
+        >
         <div class="export-name">
           <input
             id="export-name"
@@ -216,7 +223,9 @@
 
       <div class="export-top">
         <div class="export-field">
-          <span class="export-label" id="lbl-format">Format</span>
+          <span class="export-label" id="lbl-format"
+            >{$t.exportDialog.format}</span
+          >
           <div class="seg" role="radiogroup" aria-labelledby="lbl-format">
             {#each FORMATS as option (option.value)}
               <button
@@ -231,7 +240,9 @@
           </div>
         </div>
         <div class="export-field narrow" class:off={isStill}>
-          <label class="export-label" for="export-fps">Frame rate</label>
+          <label class="export-label" for="export-fps"
+            >{$t.exportDialog.fps}</label
+          >
           <select id="export-fps" bind:value={settings.fps} disabled={isStill}>
             {#each FPS_CHOICES as option (option)}
               <option value={option}>{option} FPS</option>
@@ -241,7 +252,9 @@
       </div>
 
       <div class="export-field">
-        <span class="export-label" id="lbl-aspect">Canvas</span>
+        <span class="export-label" id="lbl-aspect"
+          >{$t.exportDialog.canvas}</span
+        >
         <div class="seg" role="radiogroup" aria-labelledby="lbl-aspect">
           {#if originalSize}
             <button
@@ -250,7 +263,7 @@
               class:on={aspect === "original"}
               title={`The design's own size, ${originalSize.width} × ${originalSize.height}`}
               on:click={() => onCanvasChange({ aspect: "original" })}
-              >Original</button
+              >{$t.exportDialog.original}</button
             >
           {/if}
           {#each CANVAS_ASPECTS as option (option)}
@@ -269,7 +282,9 @@
 
       {#if framingApplies}
         <div class="export-field">
-          <span class="export-label" id="lbl-framing">Framing</span>
+          <span class="export-label" id="lbl-framing"
+            >{$t.exportDialog.framing}</span
+          >
           <div class="seg" role="radiogroup" aria-labelledby="lbl-framing">
             {#each ["fit", "fill"] as const as option (option)}
               <button
@@ -277,7 +292,9 @@
                 aria-checked={framing === option}
                 class:on={framing === option}
                 on:click={() => onCanvasChange({ framing: option })}
-                >{option === "fit" ? "Fit" : "Fill"}</button
+                >{option === "fit"
+                  ? $t.exportDialog.fit
+                  : $t.exportDialog.fill}</button
               >
             {/each}
           </div>
@@ -285,7 +302,9 @@
       {/if}
 
       <div class="export-field">
-        <span class="export-label" id="lbl-res">Resolution</span>
+        <span class="export-label" id="lbl-res"
+          >{$t.exportDialog.resolution}</span
+        >
         <div class="seg" role="radiogroup" aria-labelledby="lbl-res">
           {#each RESOLUTION_HEIGHTS as option (option)}
             <button
@@ -301,7 +320,9 @@
       </div>
 
       <div class="export-field" class:off={isStill}>
-        <span class="export-label" id="lbl-quality">Compression</span>
+        <span class="export-label" id="lbl-quality"
+          >{$t.exportDialog.compression}</span
+        >
         <div class="seg" role="radiogroup" aria-labelledby="lbl-quality">
           {#each QUALITIES as option (option)}
             <button
@@ -310,14 +331,14 @@
               class:on={settings.quality === option}
               disabled={isStill}
               on:click={() => (settings.quality = option)}
-              >{QUALITY_LABELS[option]}</button
+              >{$t.exportDialog.quality[option]}</button
             >
           {/each}
         </div>
       </div>
 
       <div class="export-field" class:off={isStill}>
-        <span class="export-label" id="lbl-speed">Speed</span>
+        <span class="export-label" id="lbl-speed">{$t.exportDialog.speed}</span>
         <div class="seg" role="radiogroup" aria-labelledby="lbl-speed">
           {#each SPEED_CHOICES as option (option)}
             <button
@@ -326,14 +347,14 @@
               class:on={settings.speed === option}
               disabled={isStill}
               on:click={() => (settings.speed = option)}
-              >{option === 1 ? "Default" : option}</button
+              >{option === 1 ? $t.exportDialog.normal : option}</button
             >
           {/each}
         </div>
       </div>
 
       <div class="export-field" class:off={isStill}>
-        <span class="export-label" id="lbl-range">Range</span>
+        <span class="export-label" id="lbl-range">{$t.exportDialog.range}</span>
         <div class="seg" role="radiogroup" aria-labelledby="lbl-range">
           {#each RANGES as option (option.value)}
             <button
@@ -342,7 +363,11 @@
               class:on={settings.range === option.value}
               disabled={isStill || (option.value === "scene" && !currentScene)}
               on:click={() => (settings.range = option.value)}
-              >{option.label}</button
+              >{option.value === "full"
+                ? $t.exportDialog.full
+                : option.value === "scene"
+                  ? $t.exportDialog.scene
+                  : $t.exportDialog.custom}</button
             >
           {/each}
         </div>
@@ -350,17 +375,17 @@
           <div class="export-custom">
             <input
               type="number"
-              aria-label="Start in seconds"
+              aria-label={$t.exportDialog.start}
               min="0"
               max={duration}
               step="0.1"
               value={settings.selectionStart}
               on:input={(event) => (settings.selectionStart = number(event))}
             />
-            <span>to</span>
+            <span>{$t.exportDialog.to}</span>
             <input
               type="number"
-              aria-label="End in seconds"
+              aria-label={$t.exportDialog.end}
               min="0"
               max={duration}
               step="0.1"
@@ -377,7 +402,7 @@
           {#if blockedReason}
             <strong>{blockedReason}</strong>
           {:else if selectionInvalid}
-            <strong>Enter a valid range.</strong>
+            <strong>{$t.exportDialog.invalidRange}</strong>
           {/if}
         </div>
       {/if}
@@ -398,7 +423,8 @@
         disabled={Boolean(blockedReason) || selectionInvalid}
         on:click={start}
       >
-        Confirm and export <ArrowRight size={16} />
+        {$t.exportDialog.confirm}
+        <ArrowRight size={16} />
       </button>
     {/if}
   </div>

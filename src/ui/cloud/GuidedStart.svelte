@@ -1,6 +1,9 @@
 <script lang="ts">
   import PromptEnhanceButton from "../prompt-assist/PromptEnhanceButton.svelte";
   import { onDestroy, onMount, tick } from "svelte";
+  import { get } from "svelte/store";
+  import { lang, t } from "../../i18n";
+  import { localizeTool } from "../../onboarding/guided-tools.km";
   import {
     ArrowLeft,
     ArrowRight,
@@ -93,7 +96,8 @@
   let seconds = 15;
   let customSeconds = "";
   let customLength = false;
-  let language: GuidedLanguage = "en";
+  // The video is made in the language the app is in, until the form changes it.
+  let language: GuidedLanguage = get(lang);
   let format: GuidedFormat = "scenes";
   let instructions = "";
   let triedGenerate = false;
@@ -134,7 +138,7 @@
         hasBrand: brand !== null,
       })
     : null;
-  $: slots = tool ? slotsOf(tool) : [];
+  $: slots = tool ? slotsOf(localizeTool(tool, $lang)) : [];
   $: boardPictures = board ? picturesOf(board.uploads) : new Map();
   $: void showBrandLogo(brand?.logoAssetId ?? null);
 
@@ -194,7 +198,7 @@
     seconds = maxSeconds === null ? 15 : Math.min(15, maxSeconds);
     customLength = false;
     customSeconds = "";
-    language = "en";
+    language = get(lang);
     format = next.formats?.[0]?.format ?? "scenes";
     instructions = "";
     triedGenerate = false;
@@ -477,17 +481,19 @@
     const result = readForm();
     if (result) await send({ ...result, tool: { ...result.tool, storyboard } });
   }
+
+  $: view = tool ? localizeTool(tool, $lang) : null;
 </script>
 
-{#if tool}
-  {@const demo = toolVideo(tool, templates)}
+{#if view}
+  {@const demo = toolVideo(view, templates)}
   <section class="gs-form" aria-labelledby="gs-form-title">
     <button type="button" class="gs-back" on:click={back}
-      ><ArrowLeft size={15} /> All tools</button
+      ><ArrowLeft size={15} /> {$t.guided.allTools}</button
     >
     <div class="gs-form-grid">
       <aside class="gs-example">
-        <span class="gs-media" data-type={tool.id}>
+        <span class="gs-media" data-type={view.id}>
           {#if demo}
             <video
               src={demo}
@@ -502,7 +508,7 @@
           {/if}
         </span>
         <p class="gs-note">
-          Made with this tool. Yours takes the same look, with your own content.
+          {$t.guided.madeWith}
         </p>
       </aside>
 
@@ -523,24 +529,24 @@
       {:else}
         <form class="gs-fields" on:submit|preventDefault={generate} novalidate>
           <header class="gs-form-head">
-            <span class="gs-tip">{tool.tip}</span>
+            <span class="gs-tip">{view.tip}</span>
             <h1 id="gs-form-title" tabindex="-1" bind:this={heading}>
-              {tool.title}
+              {view.title}
             </h1>
-            <p>{tool.summary}</p>
+            <p>{view.summary}</p>
           </header>
 
           {#each slots as { intent, slot } (intent)}
             {#if intent === "asset"}
               <section class="gs-panel">
                 <div class="gs-slot-head">
-                  <strong>Shown in your video</strong>
-                  <span class="gs-badge is-placed">Used as they are</span>
+                  <strong>{$t.guided.shownInVideo}</strong>
+                  <span class="gs-badge is-placed">{$t.guided.usedAsIs}</span>
                 </div>
-                <div class="gs-split" class:gs-split--single={!tool.logo}>
-                  {#if tool.logo}
+                <div class="gs-split" class:gs-split--single={!view.logo}>
+                  {#if view.logo}
                     <div class="gs-half">
-                      <span class="gs-half-label">Logo</span>
+                      <span class="gs-half-label">{$t.guided.logo}</span>
                       <!-- svelte-ignore a11y_no_static_element_interactions -->
                       <div
                         class="gs-drop"
@@ -552,19 +558,19 @@
                             <img src={logo.url} alt={logo.file.name} />
                             <button
                               type="button"
-                              aria-label="Remove this logo"
+                              aria-label={$t.guided.removeLogo}
                               on:click={removeLogo}><X size={13} /></button
                             >
                           </span>
                         {:else if brand?.logoAssetId}
                           <span
                             class="gs-thumb gs-thumb--logo"
-                            title="Your Brand Kit logo"
+                            title={$t.guided.brandLogo}
                           >
                             {#if brandLogoUrl}
                               <img
                                 src={brandLogoUrl}
-                                alt="Your Brand Kit logo"
+                                alt={$t.guided.brandLogo}
                               />
                             {/if}
                           </span>
@@ -575,15 +581,15 @@
                           on:click={() => logoInput.click()}
                           ><ImagePlus size={18} /><span
                             >{logo || brand?.logoAssetId
-                              ? "Replace"
-                              : "Add"}</span
+                              ? $t.guided.replace
+                              : $t.guided.add}</span
                           ></button
                         >
                       </div>
                       <small class="gs-hint"
                         >{!logo && brand?.logoAssetId
-                          ? "From your Brand Kit."
-                          : "Only ever used as your logo."}</small
+                          ? $t.guided.fromBrand
+                          : $t.guided.onlyLogo}</small
                       >
                       <input
                         bind:this={logoInput}
@@ -612,7 +618,7 @@
                           tabindex="0"
                           draggable="true"
                           data-picture={image.url}
-                          title="Drag to reorder"
+                          title={$t.guided.dragReorder}
                           aria-label={`Picture ${index + 1} of ${images.asset.length}, ${image.file.name}. Drag, or press the left and right arrow keys, to reorder.`}
                           on:dragstart={(event) =>
                             onPictureDragStart("asset", index, event)}
@@ -641,13 +647,16 @@
                           type="button"
                           class="gs-add"
                           on:click={() => inputs.asset?.click()}
-                          ><ImagePlus size={18} /><span>Add</span></button
+                          ><ImagePlus size={18} /><span>{$t.guided.add}</span
+                          ></button
                         >
                       {/if}
                     </div>
                     <small class="gs-hint"
-                      >{slot.hint} Up to {slot.max}.{images.asset.length > 1
-                        ? " Drag to reorder."
+                      >{slot.hint}
+                      {$t.guided.upTo.replace("{n}", String(slot.max))}{images
+                        .asset.length > 1
+                        ? $t.guided.dragHint
                         : ""}</small
                     >
                     <input
@@ -665,7 +674,7 @@
               <section class="gs-panel">
                 <div class="gs-slot-head">
                   <strong>{slot.label}</strong>
-                  <span class="gs-badge">Used as reference only</span>
+                  <span class="gs-badge">{$t.guided.referenceOnly}</span>
                 </div>
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div
@@ -682,7 +691,7 @@
                       tabindex="0"
                       draggable="true"
                       data-picture={image.url}
-                      title="Drag to reorder"
+                      title={$t.guided.dragReorder}
                       aria-label={`Picture ${index + 1} of ${images.reference.length}, ${image.file.name}. Drag, or press the left and right arrow keys, to reorder.`}
                       on:dragstart={(event) =>
                         onPictureDragStart("reference", index, event)}
@@ -711,13 +720,16 @@
                       type="button"
                       class="gs-add"
                       on:click={() => inputs.reference?.click()}
-                      ><ImagePlus size={18} /><span>Add</span></button
+                      ><ImagePlus size={18} /><span>{$t.guided.add}</span
+                      ></button
                     >
                   {/if}
                 </div>
                 <small class="gs-hint"
-                  >{slot.hint} Up to {slot.max}.{images.reference.length > 1
-                    ? " Drag to reorder; the film follows this order."
+                  >{slot.hint}
+                  {$t.guided.upTo.replace("{n}", String(slot.max))}{images
+                    .reference.length > 1
+                    ? $t.guided.dragOrderHint
                     : ""}</small
                 >
                 <input
@@ -735,19 +747,16 @@
           {#if pictureCount >= 3}
             <p class="gs-slow" role="status">
               <Clock size={14} aria-hidden="true" />
-              <span
-                >With {pictureCount} pictures, your video takes a little longer to
-                make and to export.</span
-              >
+              <span>{$t.guided.slow.replace("{n}", String(pictureCount))}</span>
             </p>
           {/if}
 
           <section class="gs-panel gs-settings">
-            {#if tool.formats}
+            {#if view.formats}
               <fieldset class="gs-setting">
-                <legend>Format</legend>
+                <legend>{$t.guided.format}</legend>
                 <div class="gs-segments gs-segments--2">
-                  {#each tool.formats as option (option.format)}
+                  {#each view.formats as option (option.format)}
                     <button
                       type="button"
                       class="gs-segment"
@@ -767,7 +776,7 @@
             {/if}
 
             <fieldset class="gs-setting">
-              <legend>Where will it be posted?</legend>
+              <legend>{$t.guided.whereLabel}</legend>
               <div class="gs-segments gs-segments--aspect">
                 {#each ASPECT_OPTIONS as option (option.aspect)}
                   <button
@@ -796,7 +805,7 @@
               class="gs-setting"
               class:is-invalid={triedGenerate && lengthValue === null}
             >
-              <legend>Length</legend>
+              <legend>{$t.guided.length}</legend>
               <div class="gs-segments gs-segments--4">
                 {#each LENGTH_PRESETS as preset (preset)}
                   {#if maxSeconds !== null && preset > maxSeconds}
@@ -828,7 +837,8 @@
                     aria-label={`Custom length, locked. ${limitTip}`}
                     data-tooltip={limitTip}
                     on:click={onUpgrade}
-                    ><Lock size={13} aria-hidden="true" />Custom</button
+                    ><Lock size={13} aria-hidden="true" />{$t.guided
+                      .custom}</button
                   >
                 {:else if customLength}
                   <label class="gs-segment gs-custom is-selected">
@@ -838,7 +848,7 @@
                       inputmode="numeric"
                       min={MIN_SECONDS}
                       max={MAX_SECONDS}
-                      aria-label="Length in seconds"
+                      aria-label={$t.guided.lengthAria}
                       bind:value={customSeconds}
                     />
                     sec
@@ -848,7 +858,7 @@
                     type="button"
                     class="gs-segment"
                     aria-pressed="false"
-                    on:click={setCustomLength}>Custom</button
+                    on:click={setCustomLength}>{$t.guided.custom}</button
                   >
                 {/if}
               </div>
@@ -856,7 +866,7 @@
                 <small class="gs-hint gs-limit"
                   >Free plan videos are up to {maxSeconds} seconds.
                   <button type="button" on:click={onUpgrade}
-                    >Upgrade for longer videos</button
+                    >{$t.guided.upgradeLonger}</button
                   ></small
                 >
               {:else if customLength}
@@ -867,7 +877,7 @@
             </fieldset>
 
             <fieldset class="gs-setting">
-              <legend>Video language</legend>
+              <legend>{$t.guided.videoLanguage}</legend>
               <div class="gs-segments gs-segments--2">
                 {#each LANGUAGE_OPTIONS as option (option.language)}
                   <button
@@ -888,17 +898,18 @@
           <label
             class="gs-panel gs-instructions"
             class:is-invalid={triedGenerate &&
-              tool.instructions.required &&
+              view.instructions.required &&
               !instructions.trim()}
           >
             <span class="gs-slot-head"
-              ><strong>{tool.instructions.label}</strong
-              >{#if !tool.instructions.required}<em>Optional</em>{/if}</span
+              ><strong>{view.instructions.label}</strong
+              >{#if !view.instructions.required}<em>{$t.guided.optional}</em
+                >{/if}</span
             >
             <textarea
               id="guide-instructions"
               rows="3"
-              placeholder={tool.instructions.placeholder}
+              placeholder={view.instructions.placeholder}
               bind:value={instructions}
               readonly={enhancingInstructions}
               class:pa-busy={enhancingInstructions}
@@ -954,10 +965,12 @@
             >
               <span class="gs-generate-label"
                 ><Sparkles size={16} />
-                {sending ? "Preparing…" : "Generate video"}</span
+                {sending ? $t.guided.preparing : $t.guided.generate}</span
               >
               {#if price !== null}
-                <span class="gs-price">≈ {formatCredits(price)} credits</span>
+                <span class="gs-price"
+                  >≈ {formatCredits(price)} {$t.guided.credits}</span
+                >
               {/if}
             </button>
             {#if onStoryboard}
@@ -967,18 +980,17 @@
                 disabled={disabled || sending || planning}
                 on:click={() => void preview()}
                 ><LayoutList size={15} />
-                {planning
-                  ? "Planning your storyboard…"
-                  : "Preview the plan first"}
+                {planning ? $t.guided.planning : $t.guided.previewPlan}
                 {#if $creditEstimate !== null}<span class="gs-secondary-price"
-                    >{formatCredits(STORYBOARD_CREDITS)} credit</span
+                    >{formatCredits(STORYBOARD_CREDITS)}
+                    {$t.guided.credit}</span
                   >{/if}</button
               >
             {/if}
             <small
               >{price !== null
-                ? "An estimate for this length. You can keep editing the video in chat afterwards."
-                : "You can keep editing the video in chat afterwards."}</small
+                ? $t.guided.estimate
+                : $t.guided.keepEditing}</small
             >
           </div>
         </form>
@@ -988,12 +1000,13 @@
 {:else}
   <section class="gs-start" aria-labelledby="gs-start-title">
     <header class="gs-start-head">
-      <h2 id="gs-start-title">Or start with a tool</h2>
-      <p>Add your pictures, pick a few options, and we handle the prompt.</p>
+      <h2 id="gs-start-title">{$t.guided.startTitle}</h2>
+      <p>{$t.guided.startLead}</p>
     </header>
     <ul class="gs-cards">
       {#each GUIDED_TOOLS as item (item.id)}
         {@const preview = toolVideo(item, templates)}
+        {@const shown = localizeTool(item, $lang)}
         <li>
           <button
             type="button"
@@ -1015,19 +1028,19 @@
                 ></video>
               {/if}
               <span class="gs-start-pill" aria-hidden="true"
-                >Start <ArrowRight size={13} /></span
+                >{$t.guided.start} <ArrowRight size={13} /></span
               >
             </span>
-            <span class="gs-tip">{item.tip}</span>
-            <strong>{item.title}</strong>
-            <small>{item.summary}</small>
+            <span class="gs-tip">{shown.tip}</span>
+            <strong>{shown.title}</strong>
+            <small>{shown.summary}</small>
           </button>
         </li>
       {/each}
     </ul>
     {#if onExplore}
       <button type="button" class="gs-explore" on:click={onExplore}
-        >Explore more templates <ArrowRight size={14} /></button
+        >{$t.guided.explore} <ArrowRight size={14} /></button
       >
     {/if}
   </section>
