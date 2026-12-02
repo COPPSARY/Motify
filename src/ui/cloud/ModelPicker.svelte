@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { Check, ChevronDown, Lock } from "lucide-svelte";
+  import { t } from "../../i18n";
   import {
     FREE_MODEL,
     MODEL_OPTIONS,
@@ -37,6 +38,10 @@
   const EDGE = 8;
 
   $: selected = modelOption(value);
+
+  /** An option's name and description in the interface language; redone when the language changes. */
+  $: words = (option: ModelOption): { name: string; description: string } =>
+    option.value === "pro" ? $t.model.pro : $t.model.free;
 
   function isLocked(option: ModelOption): boolean {
     return option.paid && locked;
@@ -166,16 +171,16 @@
     data-tour="model"
     class:is-open={open}
     type="button"
-    aria-label={`Model: ${selected.name}`}
+    aria-label={$t.model.current.replace("{name}", words(selected).name)}
     aria-haspopup="menu"
     aria-expanded={open}
-    title="Choose the AI model"
+    title={$t.model.choose}
     {disabled}
     bind:this={button}
     on:click={() => (open ? close() : void show())}
     on:keydown={buttonKeydown}
   >
-    <span class="mp-name">{selected.name}</span>
+    <span class="mp-name">{words(selected).name}</span>
     <ChevronDown size={12} aria-hidden="true" />
   </button>
   {#if open}
@@ -190,10 +195,10 @@
       bind:this={menu}
       role="menu"
       tabindex="-1"
-      aria-label="Model"
+      aria-label={$t.model.label}
       on:keydown={menuKeydown}
     >
-      <p class="mp-heading" aria-hidden="true">Model</p>
+      <p class="mp-heading" aria-hidden="true">{$t.model.label}</p>
       {#each MODEL_OPTIONS as option, index (option.value)}
         {@const optionLocked = isLocked(option)}
         <button
@@ -203,15 +208,17 @@
           class:is-locked={optionLocked}
           aria-checked={value === option.value}
           aria-label={optionLocked
-            ? `${option.name}, on paid plans`
-            : option.name}
+            ? $t.model.onPaidPlans.replace("{name}", words(option).name)
+            : words(option).name}
           bind:this={items[index]}
           on:click={() => pick(option)}
         >
           <span class="mp-text">
-            <strong>{option.name}</strong>
+            <strong>{words(option).name}</strong>
             <small
-              >{optionLocked ? "Upgrade to unlock" : option.description}</small
+              >{optionLocked
+                ? $t.model.upgradeToUnlock
+                : words(option).description}</small
             >
           </span>
           {#if optionLocked}
@@ -223,9 +230,9 @@
       {/each}
       {#if locked}
         <div class="mp-upsell">
-          <p>Pro, our most capable model, comes with every paid plan.</p>
+          <p>{$t.model.upsell}</p>
           <button type="button" role="menuitem" on:click={upgrade}
-            >See plans</button
+            >{$t.model.seePlans}</button
           >
         </div>
       {/if}

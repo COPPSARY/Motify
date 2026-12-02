@@ -137,7 +137,49 @@
 }
 
 .code-editor-scope .gs-media[data-type="social-ad"] {
-  background: linear-gradient(135deg, #7a1e5b 0%, #2a0a1f 100%);
+  background:
+    radial-gradient(
+      circle at 50% 38%,
+      rgba(255, 196, 120, 0.22),
+      transparent 58%
+    ),
+    linear-gradient(135deg, #7a1424 0%, #24070c 100%);
+}
+
+.code-editor-scope .gs-media[data-type="holiday"] {
+  background:
+    radial-gradient(
+      circle at 50% 38%,
+      rgba(255, 214, 140, 0.24),
+      transparent 58%
+    ),
+    linear-gradient(135deg, #6b4a12 0%, #1a1230 100%);
+}
+
+.code-editor-scope .gs-media[data-type="event"] {
+  background:
+    radial-gradient(
+      circle at 50% 38%,
+      rgba(255, 150, 90, 0.22),
+      transparent 58%
+    ),
+    linear-gradient(135deg, #12466b 0%, #0a1626 100%);
+}
+
+/* An upright example film, framed like a phone in the wide card rather than cropped. */
+.code-editor-scope .gs-media[data-tall] video {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 88%;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 14px 30px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
 }
 
 .code-editor-scope .gs-media video {

@@ -85,6 +85,24 @@ export const km: Messages = {
     signOut: "ចាកចេញ",
   },
 
+  model: {
+    label: "ម៉ូដែល",
+    choose: "ជ្រើសម៉ូដែល AI",
+    current: "ម៉ូដែល៖ {name}",
+    free: { name: "ឥតគិតថ្លៃ", description: "លឿន និងពូកែ" },
+    pro: { name: "Pro", description: "ម៉ូដែលពូកែបំផុតរបស់យើង" },
+    upgradeToUnlock: "ដំឡើងគម្រោង ដើម្បីប្រើ",
+    onPaidPlans: "{name} សម្រាប់គម្រោងបង់ប្រាក់",
+    upsell: "Pro ជាម៉ូដែលពូកែបំផុតរបស់យើង មានក្នុងគ្រប់គម្រោងបង់ប្រាក់។",
+    seePlans: "មើលគម្រោង",
+  },
+
+  promotion: {
+    claim: "យកការបញ្ចុះ {n}%",
+    seeOffer: "មើលការផ្តល់ជូន",
+    dismiss: "បិទការផ្សព្វផ្សាយ",
+  },
+
   tiffy: {
     dropHint: "ទម្លាក់រូបភាព ឬបទចម្រៀងនៅទីនេះ",
     heroTitle: "ថ្ងៃនេះចង់ធ្វើវីដេអូអ្វី?",

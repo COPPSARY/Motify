@@ -118,10 +118,10 @@ export const GUIDED_TOOLS: readonly GuidedTool[] = [
   },
   {
     id: "social-ad",
-    title: "Social media ad",
-    tip: "Product shots → ad",
-    summary: "A quick, eye-catching promo for your feed.",
-    look: "motiks-spicy-curls",
+    title: "Promo ad",
+    tip: "Offer → promo ad",
+    summary: "A quick, eye-catching ad for your sale, offer or product.",
+    look: "christmas-sale-ad",
     aspect: "9:16",
     formats: [
       { format: "scenes", label: "Scenes", hint: "Quick cuts" },
@@ -141,7 +141,7 @@ export const GUIDED_TOOLS: readonly GuidedTool[] = [
     lead: "asset",
     instructions: {
       label: "Extra instructions",
-      placeholder: "e.g. 20% off this week only",
+      placeholder: "e.g. 30% off everything, 20–31 December",
       required: false,
     },
   },
@@ -171,14 +171,74 @@ export const GUIDED_TOOLS: readonly GuidedTool[] = [
       required: true,
     },
   },
+  {
+    id: "holiday",
+    title: "Holiday greeting",
+    tip: "Holiday → greeting",
+    summary: "Wish your customers a happy holiday, from your brand.",
+    look: "khmer-new-year-greeting",
+    aspect: "9:16",
+    reference: {
+      label: "Style references",
+      hint: "We take the look from these. They are not shown as they are.",
+      max: 4,
+    },
+    placed: {
+      label: "Photos",
+      hint: "Your shop, team or products, shown as they are.",
+      max: 3,
+    },
+    logo: true,
+    lead: "asset",
+    instructions: {
+      label: "Which holiday, and your wish",
+      placeholder:
+        "e.g. Khmer New Year, wishing our customers the four blessings",
+      required: true,
+    },
+  },
+  {
+    id: "event",
+    title: "Event invite",
+    tip: "Event → invite",
+    summary: "Invite people to your festival, opening or sale day.",
+    look: "water-festival-invite",
+    aspect: "9:16",
+    reference: {
+      label: "Style references",
+      hint: "We take the look from these. They are not shown as they are.",
+      max: 4,
+    },
+    placed: {
+      label: "Event photos",
+      hint: "The place, the crowd or last year's event, shown as they are.",
+      max: 4,
+    },
+    logo: true,
+    lead: "asset",
+    instructions: {
+      label: "What, when and where?",
+      placeholder:
+        "e.g. Water Festival weekend, 14–16 November, 10% off at our riverside café",
+      required: true,
+    },
+  },
 ];
 
 /**
- * The tools offered as cards on the create page. Product walkthrough is left
- * off (its demo video does not play); onboarding's feature goal still opens it.
+ * The tools offered as cards on the create page, one per example video.
+ * Product walkthrough and Story animation are left off; onboarding's goals
+ * still open them.
  */
+const START_TOOLS: readonly GuidedToolId[] = [
+  "product-launch",
+  "social-ad",
+  "holiday",
+  "event",
+];
+
 export function startTools(): readonly GuidedTool[] {
-  return GUIDED_TOOLS.filter((tool) => tool.id !== "product-walkthrough");
+  return START_TOOLS.map((id) => GUIDED_TOOLS.find((tool) => tool.id === id)!);
 }
 
 export const ASPECT_OPTIONS: readonly {
@@ -228,21 +288,45 @@ export function estimateToolCredits(
   return Math.min(estimate.max, Math.max(estimate.min, quote));
 }
 
+const MISSING = {
+  en: {
+    story: "Tell us the story.",
+    holiday: "Say which holiday it's for.",
+    event: "Say what the event is, and when and where.",
+    screenshot:
+      "Add a screenshot, or say what your app does in Extra instructions.",
+    picture: "Add a picture, or say what it's about in Extra instructions.",
+  },
+  km: {
+    story: "ប្រាប់យើងថារឿងនិយាយពីអ្វី។",
+    holiday: "ប្រាប់យើងថាសម្រាប់បុណ្យអ្វី។",
+    event: "ប្រាប់យើងថាជាកម្មវិធីអ្វី ពេលណា និងនៅឯណា។",
+    screenshot:
+      "ដាក់រូបអេក្រង់ ឬសរសេរថាកម្មវិធីរបស់អ្នកធ្វើអ្វី ក្នុងការណែនាំបន្ថែម។",
+    picture: "ដាក់រូបភាព ឬសរសេរថាវីដេអូនិយាយពីអ្វី ក្នុងការណែនាំបន្ថែម។",
+  },
+} as const;
+
 /**
  * What the form still needs before it can generate, in words for the person,
  * or null when it is ready. Something has to say what the film is about:
- * pictures, a sentence, or a Brand Kit.
+ * pictures, a sentence, or a Brand Kit. A holiday greeting, an event invite
+ * and a story need the person's own words.
  */
 export function missingInput(
   tool: GuidedTool,
   input: { instructions: string; images: number; hasBrand: boolean },
+  lang: "en" | "km" = "en",
 ): string | null {
+  const words = MISSING[lang];
   const written = input.instructions.trim().length > 0;
-  if (tool.instructions.required && !written) return "Tell us the story.";
+  if (tool.instructions.required && !written) {
+    return tool.id === "holiday" || tool.id === "event"
+      ? words[tool.id]
+      : words.story;
+  }
   if (written || input.images > 0 || input.hasBrand) return null;
-  return tool.id === "product-walkthrough"
-    ? "Add a screenshot, or say what your app does in Extra instructions."
-    : "Add a picture, or say what it's about in Extra instructions.";
+  return tool.id === "product-walkthrough" ? words.screenshot : words.picture;
 }
 
 /** The line the chat shows for a guided request: the person's choices and their own words. */
@@ -269,6 +353,15 @@ export function guideMessage(
 }
 
 /** The demo video for a tool, from the templates the API serves. */
+/** Whether a tool's example video is upright (9:16 or 4:5), so the card frames it instead of cropping it. */
+export function isTallLook(
+  tool: GuidedTool,
+  templates: readonly { slug: string; aspectRatio: string }[],
+): boolean {
+  const aspect = templates.find((item) => item.slug === tool.look)?.aspectRatio;
+  return aspect === "9:16" || aspect === "4:5";
+}
+
 export function toolVideo(
   tool: GuidedTool,
   templates: readonly { slug: string; video: string | null }[],

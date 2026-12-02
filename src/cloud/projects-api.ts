@@ -324,6 +324,8 @@ export interface GuidedToolRequest {
     | "product-launch"
     | "social-ad"
     | "story"
+    | "holiday"
+    | "event"
     | "psd-to-video";
   seconds: number;
   language: "en" | "km";

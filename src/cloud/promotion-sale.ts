@@ -1,4 +1,3 @@
-import { readable, type Readable } from "svelte/store";
 import type { PromotionBanner } from "./projects-api";
 
 /** A promotion that sells a promo code: the code from `?promo=` in its CTA URL, the percent from its copy. */
@@ -32,32 +31,4 @@ export function promotionSale(
     percent: Math.min(percent, 100),
     endsAt: new Date(banner.endsAt).getTime(),
   };
-}
-
-export interface Countdown {
-  readonly days: string;
-  readonly hours: string;
-  readonly minutes: string;
-  readonly seconds: string;
-  readonly done: boolean;
-}
-
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/** Days, hours, minutes and seconds until `endsAt`, ticking every second. */
-export function countdown(endsAt: number): Readable<Countdown> {
-  const read = (): Countdown => {
-    const total = Math.max(0, Math.floor((endsAt - Date.now()) / 1000));
-    return {
-      days: pad(Math.floor(total / 86400)),
-      hours: pad(Math.floor((total % 86400) / 3600)),
-      minutes: pad(Math.floor((total % 3600) / 60)),
-      seconds: pad(total % 60),
-      done: total === 0,
-    };
-  };
-  return readable(read(), (set) => {
-    const timer = setInterval(() => set(read()), 1000);
-    return () => clearInterval(timer);
-  });
 }
