@@ -10,6 +10,8 @@ export type MotionlyAnalyticsEvent =
   | "frame exported"
   | "guided start finished"
   | "guided start picked"
+  | "brief chat opened"
+  | "brief chat confirmed"
   | "guided storyboard requested"
   | "out of credits upgrade clicked"
   | "discount code redeem clicked"

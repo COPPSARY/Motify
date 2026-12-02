@@ -12,14 +12,21 @@ export function promotionSale(
   banner: PromotionBanner | null | undefined,
 ): PromotionSale | null {
   if (!banner?.ctaUrl) return null;
-  const code = new URL(banner.ctaUrl, "https://motify.invalid").searchParams
-    .get("promo")
-    ?.trim()
-    .toUpperCase();
+  const offer = banner.offer ?? null;
+  const code =
+    offer?.code ??
+    new URL(banner.ctaUrl, "https://motify.invalid").searchParams
+      .get("promo")
+      ?.trim()
+      .toUpperCase();
   if (!code) return null;
-  const percent = Number(
-    /(\d{1,3})\s*%/.exec(`${banner.title} ${banner.message}`)?.[1] ?? 0,
+  // Khmer digits ("៥០%") read as the same number.
+  const words = `${banner.title} ${banner.message}`.replace(/[០-៩]/g, (digit) =>
+    String(digit.charCodeAt(0) - 0x17e0),
   );
+  const percent = offer
+    ? (offer.percent ?? 0)
+    : Number(/(\d{1,3})\s*%/.exec(words)?.[1] ?? 0);
   return {
     code,
     percent: Math.min(percent, 100),

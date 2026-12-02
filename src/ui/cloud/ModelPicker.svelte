@@ -10,9 +10,8 @@
   } from "../../cloud/models";
 
   /**
-   * The composer's model picker: every model by its own name and maker. On the
-   * free plan only Claude Sonnet 5.5 runs; the others stay listed, locked, and
-   * picking one opens pricing instead.
+   * The composer's model picker: Free or Pro. On the free plan Pro stays
+   * listed, locked, and picking it opens pricing instead.
    */
   export let value: GenerationModel = FREE_MODEL;
   /** No paid plan: only the free model can be picked. */
@@ -167,7 +166,7 @@
     data-tour="model"
     class:is-open={open}
     type="button"
-    aria-label={`Model: ${selected.name} by ${selected.provider}`}
+    aria-label={`Model: ${selected.name}`}
     aria-haspopup="menu"
     aria-expanded={open}
     title="Choose the AI model"
@@ -176,10 +175,7 @@
     on:click={() => (open ? close() : void show())}
     on:keydown={buttonKeydown}
   >
-    <span class="mp-logo mp-logo--trigger" aria-hidden="true"
-      ><img src={selected.logo} alt="" width="12" height="12" /></span
-    >
-    <span class="mp-name">{selected.short}</span>
+    <span class="mp-name">{selected.name}</span>
     <ChevronDown size={12} aria-hidden="true" />
   </button>
   {#if open}
@@ -207,19 +203,15 @@
           class:is-locked={optionLocked}
           aria-checked={value === option.value}
           aria-label={optionLocked
-            ? `${option.name} by ${option.provider}, a premium model on paid plans`
-            : `${option.name} by ${option.provider}`}
+            ? `${option.name}, on paid plans`
+            : option.name}
           bind:this={items[index]}
           on:click={() => pick(option)}
         >
-          <span class="mp-logo mp-logo--large" aria-hidden="true"
-            ><img src={option.logo} alt="" width="15" height="15" /></span
-          >
           <span class="mp-text">
             <strong>{option.name}</strong>
             <small
-              >{option.provider}{#if !option.paid}&nbsp;· Free{:else if optionLocked}&nbsp;·
-                Premium{/if}</small
+              >{optionLocked ? "Upgrade to unlock" : option.description}</small
             >
           </span>
           {#if optionLocked}
@@ -231,11 +223,7 @@
       {/each}
       {#if locked}
         <div class="mp-upsell">
-          <p>
-            The free plan runs on Claude Sonnet 5.5. Opus 5.5, GPT-6.1 Sol and
-            Gemini 4 Argon and Neon are premium models, included in every paid
-            plan.
-          </p>
+          <p>Pro, our most capable model, comes with every paid plan.</p>
           <button type="button" role="menuitem" on:click={upgrade}
             >See plans</button
           >
@@ -248,27 +236,6 @@
 <style>
   .mp-trigger {
     padding-left: 5px;
-  }
-
-  .mp-logo {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 6px;
-    background: #1d1d20;
-  }
-
-  .mp-logo img {
-    display: block;
-  }
-
-  .mp-logo--large {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
   }
 
   .mp .mp-menu {
@@ -292,14 +259,10 @@
     text-overflow: ellipsis;
   }
 
-  /* In a narrow composer (the editor's sidebar) the name stays and the mark goes. */
+  /* In a narrow composer (the editor's sidebar) the picker may shrink. */
   @container composer (max-width: 300px) {
     .mp {
       min-width: 0;
-    }
-
-    .mp-logo--trigger {
-      display: none;
     }
 
     .mp-trigger {

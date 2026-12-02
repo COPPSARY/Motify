@@ -127,3 +127,61 @@ export async function enhancePrompt(input: {
   });
   return ((await response.json()) as { data: EnhancedPrompt }).data;
 }
+
+/** The shapes a first video can be made in. */
+export type BriefAspect = "16:9" | "9:16" | "1:1" | "4:5";
+
+export interface BriefChatMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** A question the planner asks, with options to tap. */
+export interface BriefQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  multi: boolean;
+}
+
+/** One turn of the follow-up chat (Motionly-Backend: brief-chat.service.ts). */
+export interface BriefTurn {
+  reply: string;
+  questions: BriefQuestion[];
+  /** Prompt Template slugs to show as looks to pick from. */
+  references: string[];
+  /** What pictures to add, or null when none are needed. */
+  uploads: string | null;
+  limitations: string[];
+  aspect: BriefAspect | null;
+  seconds: number;
+  ready: boolean;
+  recap: string[];
+  title: string | null;
+  /** The request the film model gets; null until ready. */
+  brief: string | null;
+}
+
+/**
+ * The follow-up chat after the first prompt: free to the person, on a cheap
+ * model, which hands the finished request on to the film model.
+ */
+export async function briefChat(input: {
+  messages: BriefChatMessage[];
+  language: "en" | "km";
+  workspaceId?: string;
+  brandId?: string | null;
+  attachments?: PromptAttachments;
+  images?: PromptImage[];
+  look?: string | null;
+  maxSeconds?: number | null;
+  voiceOver: boolean;
+  /** What they said in the welcome questions. */
+  notes?: string;
+}): Promise<BriefTurn> {
+  const response = await fetchApi("/v1/prompts/brief", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return ((await response.json()) as { data: BriefTurn }).data;
+}

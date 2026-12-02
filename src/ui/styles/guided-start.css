@@ -1103,3 +1103,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The follow-up chat after the first prompt takes the whole create page. */
+.code-editor-scope .me-create--brief {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.code-editor-scope .me-create--brief > .gs-start {
+  display: none;
+}

@@ -11,17 +11,11 @@
     History,
     Image as ImageIcon,
     Images,
-    Lock,
     Music,
     Plus,
     Upload,
-    Volume2,
-    VolumeX,
     Wand2,
     RotateCcw,
-    RectangleHorizontal,
-    RectangleVertical,
-    Square,
     X,
   } from "lucide-svelte";
   import FilmQueueCard from "./FilmQueueCard.svelte";
@@ -32,11 +26,7 @@
   import VersionsPanel from "./VersionsPanel.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import { FREE_MODEL, type GenerationModel } from "../../cloud/models";
-  import type {
-    AudioTrack,
-    GenerationEffort,
-    ProjectsApi,
-  } from "../../cloud/projects-api";
+  import type { AudioTrack, ProjectsApi } from "../../cloud/projects-api";
   import { formatCredits } from "../../api/credits";
   import { lengthLimitTip, lengthWarning } from "../../cloud/film-limits";
   import { generationProgressView } from "../../stores/generation-progress";
@@ -50,8 +40,6 @@
     AssetIntent,
     LocalAssetReference,
   } from "../../stores/local-assets";
-  import type { CanvasAspect } from "../../composition/canvas-frame";
-  import { ASPECT_NAMES } from "../../composition/aspect-names";
   import type { BrandProfileSummary } from "../../cloud/brand-dna";
 
   interface MessageAttachment {
@@ -125,24 +113,11 @@
    * before a video exists; `panel` is the chat that sits beside an open video.
    */
   export let variant: "panel" | "hero" = "panel";
-  /** Canvas for the first generation; existing videos keep their saved size. */
-  export let generationAspect: CanvasAspect = "16:9";
-  /** Reasoning depth sent with every cloud generation. */
-  export let generationEffort: GenerationEffort = "medium";
   /** The model sent with every cloud generation. */
   export let generationModel: GenerationModel = FREE_MODEL;
-  /** Narration (text-to-speech) on or off; sent with every cloud generation. */
-  export let generationNarration = true;
-  /** Free-text direction for the voice (tone, gender, pace); empty keeps the default. */
-  export let generationVoiceNote = "";
-  /** Cloud only: narration runs on the backend's speech service. */
-  export let narrationToggle = false;
-  /** Voice over comes with Starter and Pro; without them the chip opens pricing. */
-  export let voiceLocked = false;
-  export let onUpgradeVoice: () => void = () => undefined;
   /** Cloud only: a local project runs on the browser's own provider key. */
   export let modelPicker = false;
-  /** Without a paid plan only Claude Sonnet 5.5 runs; the others are locked and open pricing. */
+  /** Without a paid plan only Free runs; Pro is locked and opens pricing. */
   export let modelLocked = true;
   export let onSelectModel: (model: GenerationModel) => void = () => undefined;
   export let onUpgradeModel: () => void = () => undefined;
@@ -194,20 +169,10 @@
 
   let dragDepth = 0;
   let addMenuOpen = false;
-  let narrationMenuOpen = false;
-  let voiceCustomOpen = false;
-  let narrationWrap: HTMLDivElement;
   let addMenu: HTMLDivElement;
-  let aspectMenuOpen = false;
-  let effortMenuOpen = false;
   let brandMenuOpen = false;
   let brandPicker: HTMLDivElement;
   let brandButton: HTMLButtonElement;
-  let aspectPicker: HTMLDivElement;
-  let aspectButton: HTMLButtonElement;
-  let effortPicker: HTMLDivElement;
-  let effortButton: HTMLButtonElement;
-  let aspectOptionButtons: HTMLButtonElement[] = [];
   $: hasLibraries = Boolean(onOpenMusic || onOpenAssets);
   $: accepting = !$generationStore.isActive && !uploadingMedia;
   $: dragOver = accepting && dragDepth > 0;
@@ -240,32 +205,6 @@
     list.scrollTop = list.scrollHeight;
   }
 
-  const aspectOptions: readonly {
-    value: CanvasAspect;
-    label: string;
-    hint: string;
-  }[] = (["16:9", "1:1", "4:5", "9:16"] as const).map((value) => ({
-    value,
-    label: ASPECT_NAMES[value].name,
-    hint: ASPECT_NAMES[value].hint,
-  }));
-  const mediumEffortOption: {
-    value: GenerationEffort;
-    label: string;
-    description: string;
-  } = {
-    value: "medium",
-    label: "Medium",
-    description: "Balanced quality and wait time",
-  };
-  const effortOptions: readonly (typeof mediumEffortOption)[] = [
-    mediumEffortOption,
-    {
-      value: "high",
-      label: "High",
-      description: "More thorough and usually slower",
-    },
-  ];
   const activitySteps = [
     "Reading your brief",
     "Writing the film",
@@ -283,16 +222,6 @@
         activitySteps.findIndex((step) => step === activityVerb),
       );
   $: lengthNote = lengthWarning(assistantDraft, maxSeconds);
-  $: selectedEffort =
-    effortOptions.find((option) => option.value === generationEffort) ??
-    mediumEffortOption;
-  $: selectedAspect = aspectOptions.find(
-    (option) => option.value === generationAspect,
-  ) ?? {
-    value: "16:9" as CanvasAspect,
-    label: ASPECT_NAMES["16:9"].name,
-    hint: ASPECT_NAMES["16:9"].hint,
-  };
 
   function carriesFiles(event: DragEvent): boolean {
     return Boolean(event.dataTransfer?.types.includes("Files"));
@@ -328,8 +257,6 @@
   function addClicked(): void {
     if (hasLibraries) {
       addMenuOpen = !addMenuOpen;
-      aspectMenuOpen = false;
-      effortMenuOpen = false;
     } else onAttach();
   }
 
@@ -338,78 +265,9 @@
     action?.();
   }
 
-  async function openAspectMenu(focusIndex?: number): Promise<void> {
-    if ($generationStore.isActive) return;
-    aspectMenuOpen = true;
-    addMenuOpen = false;
-    effortMenuOpen = false;
-    if (focusIndex === undefined) return;
-    await tick();
-    aspectOptionButtons[focusIndex]?.focus();
-  }
-
-  function toggleAspectMenu(): void {
-    if (aspectMenuOpen) aspectMenuOpen = false;
-    else void openAspectMenu();
-  }
-
-  function selectAspect(value: CanvasAspect): void {
-    generationAspect = value;
-    aspectMenuOpen = false;
-    aspectButton?.focus();
-  }
-
-  function selectEffort(value: GenerationEffort): void {
-    generationEffort = value;
-    effortMenuOpen = false;
-    effortButton?.focus();
-  }
-
-  function aspectButtonKeydown(event: KeyboardEvent): void {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const selectedIndex = aspectOptions.findIndex(
-        (option) => option.value === generationAspect,
-      );
-      void openAspectMenu(selectedIndex < 0 ? 0 : selectedIndex);
-    }
-  }
-
-  function aspectOptionKeydown(event: KeyboardEvent, index: number): void {
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowDown") {
-      nextIndex = (index + 1) % aspectOptions.length;
-    } else if (event.key === "ArrowUp") {
-      nextIndex = (index - 1 + aspectOptions.length) % aspectOptions.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = aspectOptions.length - 1;
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      aspectMenuOpen = false;
-      aspectButton?.focus();
-      return;
-    }
-
-    if (nextIndex !== null) {
-      event.preventDefault();
-      aspectOptionButtons[nextIndex]?.focus();
-    }
-  }
-
   function closeMenus(event: PointerEvent): void {
     if (addMenuOpen && !addMenu?.contains(event.target as Node)) {
       addMenuOpen = false;
-    }
-    if (aspectMenuOpen && !aspectPicker?.contains(event.target as Node)) {
-      aspectMenuOpen = false;
-    }
-    if (effortMenuOpen && !effortPicker?.contains(event.target as Node)) {
-      effortMenuOpen = false;
-    }
-    if (narrationMenuOpen && !narrationWrap?.contains(event.target as Node)) {
-      narrationMenuOpen = false;
     }
     if (brandMenuOpen && !brandPicker?.contains(event.target as Node))
       brandMenuOpen = false;
@@ -747,8 +605,6 @@
           disabled={$generationStore.isActive}
           on:click={() => {
             brandMenuOpen = !brandMenuOpen;
-            aspectMenuOpen = false;
-            effortMenuOpen = false;
             addMenuOpen = false;
           }}
           on:keydown={(event) => {
@@ -833,92 +689,6 @@
           </div>
         {/if}
       </div>
-      {#if narrationToggle}
-        <div class="ai-brand-picker" bind:this={narrationWrap}>
-          <button
-            class="ai-brand-chip"
-            class:is-unset={voiceLocked || !generationNarration}
-            data-tour="narration"
-            type="button"
-            aria-label={voiceLocked ? $t.tiffy.voiceLocked : $t.tiffy.voice}
-            aria-haspopup={voiceLocked ? undefined : "menu"}
-            aria-expanded={voiceLocked ? undefined : narrationMenuOpen}
-            title={voiceLocked ? $t.tiffy.voiceLockedHint : $t.tiffy.voiceHint}
-            disabled={$generationStore.isActive}
-            on:click={() => {
-              if (voiceLocked) {
-                onUpgradeVoice();
-                return;
-              }
-              narrationMenuOpen = !narrationMenuOpen;
-              brandMenuOpen = false;
-              aspectMenuOpen = false;
-              effortMenuOpen = false;
-              addMenuOpen = false;
-            }}
-            on:keydown={(event) => {
-              if (event.key === "Escape") narrationMenuOpen = false;
-            }}
-          >
-            {#if voiceLocked}
-              <Lock size={14} aria-hidden="true" />
-            {:else if generationNarration}
-              <Volume2 size={14} aria-hidden="true" />
-            {:else}
-              <VolumeX size={14} aria-hidden="true" />
-            {/if}
-            <span>{$t.tiffy.voice}</span>
-            {#if !voiceLocked}<ChevronDown size={12} aria-hidden="true" />{/if}
-          </button>
-          {#if narrationMenuOpen}
-            <div class="ai-brand-menu" role="menu" aria-label={$t.tiffy.voice}>
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={generationNarration}
-                on:click={() => {
-                  generationNarration = true;
-                  narrationMenuOpen = false;
-                }}>{$t.tiffy.on}</button
-              >
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={!generationNarration}
-                on:click={() => {
-                  generationNarration = false;
-                  narrationMenuOpen = false;
-                }}>{$t.tiffy.off}</button
-              >
-              <button
-                type="button"
-                role="menuitem"
-                aria-expanded={voiceCustomOpen}
-                on:click={() => {
-                  generationNarration = true;
-                  voiceCustomOpen = !voiceCustomOpen;
-                }}>{$t.tiffy.customizeVoice}</button
-              >
-              {#if voiceCustomOpen}
-                <input
-                  class="ai-voice-note"
-                  type="text"
-                  aria-label={$t.tiffy.voiceDirection}
-                  placeholder={$t.tiffy.voiceExample}
-                  maxlength="200"
-                  bind:value={generationVoiceNote}
-                  on:keydown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      narrationMenuOpen = false;
-                    }
-                  }}
-                />
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {/if}
       {#if maxSeconds !== null}
         <button
           type="button"
@@ -1003,67 +773,7 @@
           </div>
         {/if}
       </div>
-      {#if variant === "hero"}
-        <div class="ai-aspect-picker-wrap" bind:this={aspectPicker}>
-          <button
-            class="ai-aspect-picker"
-            data-tour="aspect"
-            class:is-open={aspectMenuOpen}
-            type="button"
-            aria-label={`Video shape: ${selectedAspect.label} (${selectedAspect.value})`}
-            aria-haspopup="listbox"
-            aria-expanded={aspectMenuOpen}
-            aria-controls="ai-aspect-options"
-            title={$t.tiffy.shapeHint}
-            disabled={$generationStore.isActive}
-            bind:this={aspectButton}
-            on:click={toggleAspectMenu}
-            on:keydown={aspectButtonKeydown}
-          >
-            {#if generationAspect === "16:9"}
-              <RectangleHorizontal size={15} aria-hidden="true" />
-            {:else if generationAspect === "1:1"}
-              <Square size={15} aria-hidden="true" />
-            {:else}
-              <RectangleVertical size={15} aria-hidden="true" />
-            {/if}
-            <span>{ASPECT_NAMES[selectedAspect.value].short}</span>
-            <ChevronDown size={13} aria-hidden="true" />
-          </button>
-          {#if aspectMenuOpen}
-            <div
-              class="ai-aspect-menu"
-              id="ai-aspect-options"
-              role="listbox"
-              aria-label={$t.tiffy.shape}
-            >
-              {#each aspectOptions as option, index (option.value)}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={generationAspect === option.value}
-                  title={`${option.hint} (${option.value})`}
-                  class:is-selected={generationAspect === option.value}
-                  bind:this={aspectOptionButtons[index]}
-                  on:click={() => selectAspect(option.value)}
-                  on:keydown={(event) => aspectOptionKeydown(event, index)}
-                >
-                  {#if option.value === "16:9"}
-                    <RectangleHorizontal size={16} aria-hidden="true" />
-                  {:else if option.value === "1:1"}
-                    <Square size={16} aria-hidden="true" />
-                  {:else}
-                    <RectangleVertical size={16} aria-hidden="true" />
-                  {/if}
-                  <span>{option.label}</span>
-                  <i aria-hidden="true"></i>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/if}
-      <!-- One group, so a phone can give the model and effort their own row. -->
+      <!-- One group, so a phone can give the model its own row. -->
       <div class="ai-composer-options">
         {#if modelPicker}
           <ModelPicker
@@ -1074,57 +784,6 @@
             onUpgrade={onUpgradeModel}
           />
         {/if}
-        <div class="ai-effort-picker-wrap" bind:this={effortPicker}>
-          <button
-            class="ai-effort-picker"
-            data-tour="effort"
-            class:is-open={effortMenuOpen}
-            type="button"
-            aria-label={`Reasoning effort: ${selectedEffort.label}`}
-            aria-haspopup="menu"
-            aria-expanded={effortMenuOpen}
-            title={$t.tiffy.effortHint}
-            disabled={$generationStore.isActive}
-            bind:this={effortButton}
-            on:click={() => {
-              effortMenuOpen = !effortMenuOpen;
-              aspectMenuOpen = false;
-              brandMenuOpen = false;
-              addMenuOpen = false;
-            }}
-            on:keydown={(event) => {
-              if (event.key === "Escape") effortMenuOpen = false;
-            }}
-          >
-            <span
-              ><span class="ai-effort-prefix">{$t.tiffy.effort}</span
-              >{selectedEffort.label}</span
-            >
-            <ChevronDown size={12} aria-hidden="true" />
-          </button>
-          {#if effortMenuOpen}
-            <div
-              class="ai-effort-menu"
-              role="menu"
-              aria-label={$t.tiffy.effortAria}
-            >
-              {#each effortOptions as option (option.value)}
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={generationEffort === option.value}
-                  on:click={() => selectEffort(option.value)}
-                >
-                  <span
-                    ><strong>{option.label}</strong><small
-                      >{option.description}</small
-                    ></span
-                  >
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
       </div>
       <PromptEnhanceButton
         value={assistantDraft}

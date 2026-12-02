@@ -135,9 +135,11 @@ describe("SendToTeamDialog", () => {
 
   it("leaves the note out for a paid account, and says their request skipped the queue", async () => {
     const { dialog, telegram, submit } = render(
-      vi.fn().mockResolvedValue(
-        filmRequest({ priority: true, queue: { position: 1, total: 9 } }),
-      ),
+      vi
+        .fn()
+        .mockResolvedValue(
+          filmRequest({ priority: true, queue: { position: 1, total: 9 } }),
+        ),
     );
     expect(text(dialog)).not.toContain("Premium users skip the queue.");
     telegram.value = "@dara_k";
