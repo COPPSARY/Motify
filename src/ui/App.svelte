@@ -148,6 +148,7 @@
     planOfferDue,
     profileToSave,
     goalById,
+    welcomeNotes,
     type WelcomeAnswers,
   } from "../onboarding/first-video";
   import { drawCover, renderAuthoredFrame } from "../composition/frame-render";
@@ -336,7 +337,10 @@
   import "./styles/discount-offer.css";
   import PromptTemplatesPanel from "./cloud/PromptTemplatesPanel.svelte";
   import GuidedStart from "./cloud/GuidedStart.svelte";
+  import BriefChat from "./cloud/BriefChat.svelte";
+  import { countAttachments, type BriefAspect } from "../api/prompt-assist";
   import {
+    GUIDED_TOOLS,
     STORYBOARD_CREDITS,
     type GuideResult,
   } from "../onboarding/guided-tools";
@@ -472,15 +476,15 @@
   let canvasState: CanvasSettings = { ...DEFAULT_CANVAS };
   /** Canvas chosen beside the initial prompt; existing videos own their size. */
   let generationAspect: CanvasAspect = DEFAULT_CANVAS.aspect;
-  /** Medium is the default; people can opt into the slower High pass. */
-  let generationEffort: GenerationEffort = "medium";
+  /** Every generation runs at the default effort; there is no picker for it. */
+  const generationEffort: GenerationEffort = "medium";
   /**
-   * The model a subscriber picked, kept between visits. Without a paid plan
-   * everything runs on Claude Sonnet 5.5, whatever was picked before.
+   * The model a subscriber picked (Pro until they pick Free), kept between
+   * visits. Without a paid plan everything runs on Free.
    */
   let pickedModel: GenerationModel = readPickedModel();
   let generationModel: GenerationModel = FREE_MODEL;
-  /** Narration (text-to-speech) is on unless the user switches it off in the composer. */
+  /** Narration (text-to-speech): asked in the follow-up chat before the first generation. */
   let generationNarration = true;
   let generationVoiceNote = "";
   $: generationModel = activePlan ? pickedModel : FREE_MODEL;
@@ -3178,6 +3182,8 @@
   async function finishWelcome(answers: WelcomeAnswers): Promise<void> {
     welcomeOpen = false;
     const held = welcomeHeldPrompt;
+    // Known now, not when the save returns: the follow-up chat plans from these answers.
+    onboardingProfile = { ...onboardingProfile, ...profileToSave(answers) };
     welcomeHeldPrompt = "";
     captureEvent("onboarding profile answered", {
       role: answers.role ?? "",
@@ -3194,7 +3200,7 @@
         onboardingProfile = state.profile;
       })
       .catch(() => undefined);
-    // What they came with from the landing page goes into the form as their instructions.
+    // A prompt they came with from the landing page is planned in the follow-up chat.
     pendingLandingPrompt = "";
     sessionStorage.removeItem("motionly_pending_prompt");
     sessionStorage.removeItem(PENDING_ASPECT_KEY);
@@ -3202,10 +3208,13 @@
     openPage("create");
     await tick();
     await tick();
-    const tool = goalById(answers.goal)?.tool;
-    if (tool) {
-      await guidedStart?.startWith(tool, held ? { instructions: held } : {});
+    if (held) {
+      openBrief(held);
+      return;
     }
+    // No prompt yet: the form for their goal asks for the pictures and makes it.
+    const tool = goalById(answers.goal)?.tool;
+    if (tool) await guidedStart?.startWith(tool);
   }
 
   /** Brings a returning account back to the first video's form, as it was when they answered the questions. */
@@ -3344,6 +3353,74 @@
 
   /** True while a guided tool's form replaces the composer on the create page. */
   let guideOpen = false;
+  /**
+   * The first prompt for a new video, while the follow-up chat plans it with
+   * the person (shape, voice over, a look, the price); null when it is closed.
+   */
+  let briefPrompt: string | null = null;
+  $: briefImages = stagedAssets
+    .filter(
+      (asset) =>
+        asset.mimeType.startsWith("image/") && stagedPreviews[asset.id],
+    )
+    .map((asset) => ({
+      name: asset.name,
+      role:
+        asset.intent === "reference"
+          ? ("reference" as const)
+          : ("asset" as const),
+      src: stagedPreviews[asset.id]!,
+    }));
+
+  /** The first prompt goes to the follow-up chat; nothing is generated or charged yet. */
+  function openBrief(prompt: string): void {
+    briefPrompt = prompt;
+    assistantDraft = "";
+    page = null;
+    captureEvent("brief chat opened", { prompt_length: prompt.length });
+  }
+
+  /** The shape of the video their welcome goal makes, e.g. vertical for a social ad. */
+  function goalAspect(goal: string | undefined): BriefAspect | null {
+    const tool = GUIDED_TOOLS.find((item) => item.id === goalById(goal)?.tool);
+    const aspect = tool?.aspect;
+    return aspect === "16:9" ||
+      aspect === "9:16" ||
+      aspect === "1:1" ||
+      aspect === "4:5"
+      ? aspect
+      : null;
+  }
+
+  /** Back to the composer, with the prompt as it was typed. */
+  function closeBrief(): void {
+    if (briefPrompt !== null) assistantDraft = briefPrompt;
+    briefPrompt = null;
+  }
+
+  /** The person confirmed the plan and its price: the film model gets the request. */
+  async function confirmBrief(result: {
+    brief: string;
+    aspect: BriefAspect;
+    voiceover: boolean;
+    seconds: number;
+    title: string | null;
+  }): Promise<void> {
+    const shown = briefPrompt ?? result.title ?? "";
+    briefPrompt = null;
+    generationAspect = result.aspect;
+    generationNarration = result.voiceover;
+    captureEvent("brief chat confirmed", {
+      aspect: result.aspect,
+      voiceover: result.voiceover,
+      seconds: result.seconds,
+    });
+    await submitAssistant(new SubmitEvent("submit"), {
+      text: shown,
+      prompt: result.brief,
+      aspectRatio: result.aspect,
+    });
+  }
   /** The guided tool the request in flight came from; the backend writes its brief. */
   let toolInFlight: GuidedToolRequest | null = null;
   /**
@@ -4853,6 +4930,11 @@ Voice over direction: ${voiceNote}`
         : undefined);
     if (!prompt || $generationStore.isActive) return;
     if (!requireAccount(prompt, aspectRatio)) return;
+    // A new video's first prompt is planned in the follow-up chat first.
+    if (!scoped && mode === "cloud" && !hasEditorProject) {
+      openBrief(picturesOnly ? "" : prompt);
+      return;
+    }
     // A footage project is edited, not regenerated: the message is an instruction to its cut.
     if (footageEdit && cloudProject && !scoped) {
       assistantDraft = "";
@@ -6880,8 +6962,31 @@ Voice over direction: ${voiceNote}`
                 >
               {/if}
               {#if centerPage === "create"}
-                <div class="me-create" class:me-create--guide={guideOpen}>
-                  <div class="me-create-composer" hidden={guideOpen}>
+                <div
+                  class="me-create"
+                  class:me-create--guide={guideOpen}
+                  class:me-create--brief={briefPrompt !== null}
+                >
+                  {#if briefPrompt !== null}
+                    <BriefChat
+                      prompt={briefPrompt ||
+                        "Make a video from the attached images."}
+                      images={briefImages}
+                      attachments={countAttachments(stagedAssets)}
+                      maxSeconds={maxFilmSeconds}
+                      voiceLocked={!voiceOverAllowed}
+                      notes={welcomeNotes(onboardingProfile)}
+                      initialAspect={goalAspect(onboardingProfile.goal)}
+                      onAttach={() => mediaInput.click()}
+                      onUpgrade={openPricing}
+                      onCancel={closeBrief}
+                      onConfirm={(result) => void confirmBrief(result)}
+                    />
+                  {/if}
+                  <div
+                    class="me-create-composer"
+                    hidden={guideOpen || briefPrompt !== null}
+                  >
                     {@render tiffy("hero")}
                     {#if mode === "cloud"}
                       <div class="fx-entries">
@@ -6901,32 +7006,6 @@ Voice over direction: ${voiceNote}`
                               ></strong
                             >
                             <small>{$t.entries.editorBody}</small>
-                          </span>
-                          <ArrowRight
-                            size={16}
-                            class="fx-entry__go"
-                            aria-hidden="true"
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          class="fx-entry"
-                          on:click={() => openPage("psd")}
-                        >
-                          <img
-                            class="fx-entry__icon"
-                            src="/photoshop_5968520.png"
-                            alt=""
-                            width="44"
-                            height="44"
-                          />
-                          <span class="fx-entry__text">
-                            <strong
-                              >{$t.entries.psd}
-                              <span class="fx-beta">{$t.entries.beta}</span
-                              ></strong
-                            >
-                            <small>{$t.entries.psdBody}</small>
                           </span>
                           <ArrowRight
                             size={16}
@@ -8637,13 +8716,6 @@ Voice over direction: ${voiceNote}`
 {#snippet tiffy(variant: "panel" | "hero")}
   <TiffyPanel
     {variant}
-    bind:generationAspect
-    bind:generationEffort
-    bind:generationNarration
-    bind:generationVoiceNote
-    narrationToggle={mode === "cloud"}
-    voiceLocked={!voiceOverAllowed}
-    onUpgradeVoice={openPricing}
     {generationModel}
     modelPicker={mode === "cloud"}
     modelLocked={!activePlan}

@@ -28,30 +28,23 @@ afterEach(() => {
 });
 
 describe("TiffyPanel generation controls", () => {
-  it("defaults effort to Medium and lets the user choose High", async () => {
+  it("has no effort, shape or voice over controls: the follow-up chat asks those", async () => {
     const target = document.createElement("div");
     document.body.append(target);
     const component = mount(TiffyPanel, {
       target,
-      props: panelProps(),
+      props: panelProps({ modelPicker: true }),
     });
 
     try {
-      const trigger = must<HTMLButtonElement>(".ai-effort-picker");
-      expect(trigger.textContent).toContain("Effort: Medium");
-      trigger.click();
-      await tick();
-      document
-        .querySelectorAll<HTMLButtonElement>(".ai-effort-menu button")[1]
-        ?.click();
-      await tick();
-      expect(trigger.textContent).toContain("Effort: High");
+      expect(document.querySelector('[data-tour="effort"]')).toBeNull();
+      expect(document.querySelector('[data-tour="aspect"]')).toBeNull();
+      expect(document.querySelector('[data-tour="narration"]')).toBeNull();
     } finally {
       await unmount(component);
     }
   });
-
-  it("names every model and its maker, and sends a free user to pricing from a locked one", async () => {
+  it("offers Free and Pro, and sends a free user to pricing from Pro", async () => {
     const onSelectModel = vi.fn();
     const onUpgradeModel = vi.fn();
     const target = document.createElement("div");
@@ -68,10 +61,8 @@ describe("TiffyPanel generation controls", () => {
 
     try {
       const trigger = must<HTMLButtonElement>(".ai-model-picker");
-      expect(trigger.textContent).toContain("Sonnet 5.5");
-      expect(trigger.getAttribute("aria-label")).toBe(
-        "Model: Claude Sonnet 5.5 by Anthropic",
-      );
+      expect(trigger.textContent).toContain("Free");
+      expect(trigger.getAttribute("aria-label")).toBe("Model: Free");
       trigger.click();
       await tick();
       const options = [
@@ -79,26 +70,10 @@ describe("TiffyPanel generation controls", () => {
       ];
       expect(
         options.map((option) => option.querySelector("strong")?.textContent),
-      ).toEqual([
-        "Claude Sonnet 5.5",
-        "Claude Opus 5.5",
-        "GPT-6.1 Sol",
-        "Gemini 4 Argon",
-        "Gemini 4 Neon",
-      ]);
-      expect(options[0]?.classList.contains("is-locked")).toBe(false);
+      ).toEqual(["Free", "Pro"]);
       expect(options[0]?.getAttribute("aria-checked")).toBe("true");
-      expect(options[2]?.textContent).toContain("OpenAI");
-      expect(
-        options
-          .slice(1)
-          .every((option) => option.classList.contains("is-locked")),
-      ).toBe(true);
-      expect(options[3]?.textContent).toContain("Premium");
-      expect(options[3]?.textContent).not.toContain("Starter");
-      expect(document.querySelector(".mp-upsell")?.textContent).toContain(
-        "The free plan runs on Claude Sonnet 5.5",
-      );
+      expect(options[1]?.classList.contains("is-locked")).toBe(true);
+      expect(document.body.textContent).not.toMatch(/Sonnet|Opus|GPT|Gemini/);
       options[1]?.click();
       await tick();
       expect(onUpgradeModel).toHaveBeenCalledOnce();
@@ -108,7 +83,6 @@ describe("TiffyPanel generation controls", () => {
       await unmount(component);
     }
   });
-
   it("shows a free plan's film length beside the prompt, and none without a limit", async () => {
     const onUpgradeLength = vi.fn();
     const target = document.createElement("div");
@@ -138,7 +112,7 @@ describe("TiffyPanel generation controls", () => {
     }
   });
 
-  it("lets a paid user pick any model, with no upsell", async () => {
+  it("lets a paid user pick Free or Pro, with no upsell", async () => {
     const onSelectModel = vi.fn();
     const onUpgradeModel = vi.fn();
     const target = document.createElement("div");
@@ -148,7 +122,7 @@ describe("TiffyPanel generation controls", () => {
       props: panelProps({
         modelPicker: true,
         modelLocked: false,
-        generationModel: "opus-5.5",
+        generationModel: "pro",
         onSelectModel,
         onUpgradeModel,
       }),
@@ -156,7 +130,7 @@ describe("TiffyPanel generation controls", () => {
 
     try {
       const trigger = must<HTMLButtonElement>(".ai-model-picker");
-      expect(trigger.textContent).toContain("Opus 5.5");
+      expect(trigger.textContent).toContain("Pro");
       trigger.click();
       await tick();
       const options =
@@ -165,78 +139,14 @@ describe("TiffyPanel generation controls", () => {
         [...options].some((option) => option.classList.contains("is-locked")),
       ).toBe(false);
       expect(document.querySelector(".mp-upsell")).toBeNull();
-      options[3]?.click();
+      options[0]?.click();
       await tick();
-      expect(onSelectModel).toHaveBeenCalledWith("gemini-4-argon");
+      expect(onSelectModel).toHaveBeenCalledWith("flash");
       expect(onUpgradeModel).not.toHaveBeenCalled();
     } finally {
       await unmount(component);
     }
   });
-
-  it("lets the user switch narration off and on in a cloud project", async () => {
-    vi.stubEnv("VITE_DD_ENV", "dev");
-    const target = document.createElement("div");
-    document.body.append(target);
-    const component = mount(TiffyPanel, {
-      target,
-      props: panelProps({ narrationToggle: true }),
-    });
-
-    try {
-      const toggle = must<HTMLButtonElement>('[data-tour="narration"]');
-      const pick = async (name: string) => {
-        toggle.click();
-        await tick();
-        const item = [
-          ...document.querySelectorAll<HTMLButtonElement>(
-            '[aria-label="Voice over"] button',
-          ),
-        ].find((button) => button.textContent?.trim() === name);
-        item?.click();
-        await tick();
-      };
-      expect(toggle.classList.contains("is-unset")).toBe(false);
-      await pick("Off");
-      expect(toggle.classList.contains("is-unset")).toBe(true);
-      await pick("On");
-      expect(toggle.classList.contains("is-unset")).toBe(false);
-
-      await pick("Customize voice");
-      expect(document.querySelector(".ai-voice-note")).not.toBeNull();
-    } finally {
-      await unmount(component);
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it("sends a free user to pricing from a locked voice over", async () => {
-    const onUpgradeVoice = vi.fn();
-    const target = document.createElement("div");
-    document.body.append(target);
-    const component = mount(TiffyPanel, {
-      target,
-      props: panelProps({
-        narrationToggle: true,
-        voiceLocked: true,
-        onUpgradeVoice,
-      }),
-    });
-
-    try {
-      const chip = must<HTMLButtonElement>('[data-tour="narration"]');
-      expect(chip.getAttribute("aria-label")).toContain("Starter and Pro");
-      chip.click();
-      await tick();
-      expect(onUpgradeVoice).toHaveBeenCalledTimes(1);
-      expect(
-        document.querySelector('[aria-label="Voice over"][role="menu"]'),
-      ).toBeNull();
-    } finally {
-      await unmount(component);
-    }
-  });
-
   it("shows no narration toggle for a local project", async () => {
     const target = document.createElement("div");
     document.body.append(target);
@@ -403,27 +313,8 @@ describe("TiffyPanel uploads", () => {
       expect(
         document.querySelector(".ai-brand-chip")?.textContent?.trim(),
       ).toBe("No brand");
-      const aspect = document.querySelector<HTMLButtonElement>(
-        '.ai-aspect-picker[aria-haspopup="listbox"]',
-      );
-      expect(aspect?.getAttribute("aria-label")).toContain("16:9");
-      expect(aspect?.textContent).toContain("YouTube");
-      aspect?.click();
-      await tick();
-      const options = Array.from(
-        document.querySelectorAll<HTMLButtonElement>('[role="option"]'),
-      );
-      expect(options.map((option) => option.textContent?.trim())).toEqual([
-        "YouTube",
-        "Square post",
-        "Instagram feed",
-        "Reels & TikTok",
-      ]);
-      expect(options.every((option) => option.querySelector("svg"))).toBe(true);
-      options[3]?.click();
-      await tick();
-      expect(aspect?.getAttribute("aria-label")).toContain("9:16");
-      expect(document.querySelector('[role="listbox"]')).toBeNull();
+      // The shape is asked in the follow-up chat, not beside the prompt.
+      expect(document.querySelector(".ai-aspect-picker")).toBeNull();
     } finally {
       await unmount(component);
     }

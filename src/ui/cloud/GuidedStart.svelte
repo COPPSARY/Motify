@@ -29,6 +29,7 @@
     clampSeconds,
     estimateToolCredits,
     GUIDED_TOOLS,
+    startTools,
     guideMessage,
     LANGUAGE_OPTIONS,
     LENGTH_PRESETS,
@@ -1004,7 +1005,7 @@
       <p>{$t.guided.startLead}</p>
     </header>
     <ul class="gs-cards">
-      {#each GUIDED_TOOLS as item (item.id)}
+      {#each startTools() as item (item.id)}
         {@const preview = toolVideo(item, templates)}
         {@const shown = localizeTool(item, $lang)}
         <li>

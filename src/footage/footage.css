@@ -800,11 +800,11 @@ dialog.fx-start::backdrop {
   gap: 8px;
 }
 
-/* ---- create-page entries: the two newer ways in, side by side under the prompt box ---- */
+/* ---- create-page entries: the AI Video Editor's way in, under the prompt box ---- */
 
 .code-editor-scope .fx-entries {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   width: 100%;
   margin: 12px 0 0;
@@ -889,12 +889,6 @@ dialog.fx-start::backdrop {
 .code-editor-scope .fx-entry:hover .fx-entry__go {
   color: var(--sl-text, #ededed);
   transform: translateX(2px);
-}
-
-@media (max-width: 640px) {
-  .code-editor-scope .fx-entries {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Voice-over on a free plan: a link to the plans instead of the checkbox. */

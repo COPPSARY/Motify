@@ -82,12 +82,13 @@ describe("GuidedStart", () => {
 
   it("shows the tools, then the form for the one picked", async () => {
     start();
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
-    expect(document.body.textContent).toContain("Screenshots → video");
-    button("Product walkthrough").click();
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
+    // Product walkthrough's demo does not play, so it has no card; onboarding still opens it.
+    expect(document.body.textContent).not.toContain("Screenshots → video");
+    button("Product launch").click();
     await settle();
     expect(document.querySelector("h1")?.textContent).toContain(
-      "Product walkthrough",
+      "Product launch",
     );
     expect(document.body.textContent).toContain("Used as reference only");
     expect(document.body.textContent).toContain("Shown in your video");
@@ -95,7 +96,7 @@ describe("GuidedStart", () => {
 
     button("All tools").click();
     await settle();
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
   });
 
   it("opens a tool's form from outside, with instructions already in", async () => {
@@ -123,7 +124,7 @@ describe("GuidedStart", () => {
     };
     await instance.startWith("nope");
     await settle();
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
   });
 
   it("links to every template from under the cards", () => {
@@ -135,7 +136,9 @@ describe("GuidedStart", () => {
 
   it("asks for something to go on before generating", async () => {
     start();
-    button("Product walkthrough").click();
+    await (
+      component as unknown as { startWith(id: string): Promise<void> }
+    ).startWith("product-walkthrough");
     await settle();
     button("Generate video").click();
     await settle();
@@ -172,7 +175,7 @@ describe("GuidedStart", () => {
     );
     expect(result.files).toEqual([]);
     // Sent, so the form gives way to the tools again.
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
   });
 
   it("holds a free plan to its length, and says why on the locked ones", async () => {
@@ -211,7 +214,9 @@ describe("GuidedStart", () => {
 
   it("makes a social ad as one animated poster when asked", async () => {
     start();
-    button("Product walkthrough").click();
+    await (
+      component as unknown as { startWith(id: string): Promise<void> }
+    ).startWith("product-walkthrough");
     await settle();
     // Only the Social media ad has formats to choose from.
     expect(document.body.textContent).not.toContain("Animated poster");
@@ -271,7 +276,9 @@ describe("GuidedStart", () => {
       revokeObjectURL: vi.fn(),
     });
     start();
-    button("Product walkthrough").click();
+    await (
+      component as unknown as { startWith(id: string): Promise<void> }
+    ).startWith("product-walkthrough");
     await settle();
     const input = document.querySelector<HTMLInputElement>(
       ".gs-panel > .gs-file",

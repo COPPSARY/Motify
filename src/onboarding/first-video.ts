@@ -322,3 +322,32 @@ export function pickKindExamples(
   }
   return examples;
 }
+
+/**
+ * What someone told us in the welcome questions, as notes for the follow-up
+ * chat's planner, so it does not ask again and plans from it. Empty when they
+ * answered nothing.
+ */
+export function welcomeNotes(profile: OnboardingProfile): string {
+  const role = ROLE_CHOICES.find((choice) => choice.id === profile.role);
+  const volume = VOLUME_CHOICES.find(
+    (choice) => choice.id === profile.monthlyVideos,
+  );
+  const kinds = (profile.interests ?? [])
+    .map((id) => KIND_CHOICES.find((choice) => choice.id === id)?.label)
+    .filter(Boolean);
+  const goal = goalById(profile.goal);
+  return [
+    profile.businessName?.trim()
+      ? `Business name: ${profile.businessName.trim()}`
+      : "",
+    role
+      ? `Who they are: ${role.label}${role.detail ? ` (${role.detail})` : ""}`
+      : "",
+    goal ? `Their first video: ${goal.label} (${goal.detail})` : "",
+    kinds.length > 0 ? `Videos they usually make: ${kinds.join(", ")}` : "",
+    volume ? `How many videos a month: ${volume.detail}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}

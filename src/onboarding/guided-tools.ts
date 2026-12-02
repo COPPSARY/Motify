@@ -173,6 +173,14 @@ export const GUIDED_TOOLS: readonly GuidedTool[] = [
   },
 ];
 
+/**
+ * The tools offered as cards on the create page. Product walkthrough is left
+ * off (its demo video does not play); onboarding's feature goal still opens it.
+ */
+export function startTools(): readonly GuidedTool[] {
+  return GUIDED_TOOLS.filter((tool) => tool.id !== "product-walkthrough");
+}
+
 export const ASPECT_OPTIONS: readonly {
   aspect: CanvasAspect;
   label: string;
