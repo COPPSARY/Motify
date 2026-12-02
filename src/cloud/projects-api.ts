@@ -72,6 +72,11 @@ export interface PromotionBanner {
   ctaUrl: string | null;
   startsAt: string;
   endsAt: string;
+  /** The promo code the banner sells, read by the API from the code itself; absent from older APIs. */
+  offer?: {
+    code: string;
+    percent: number | null;
+  } | null;
 }
 
 export interface ProjectSummary {
