@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../i18n";
   import { tick } from "svelte";
   import {
     ArrowLeft,
@@ -422,7 +423,7 @@
   class="ai-chat-panel"
   class:is-hero={variant === "hero"}
   class:is-drag-over={dragOver}
-  data-drop-hint="Drop images or songs to add them"
+  data-drop-hint={$t.tiffy.dropHint}
   aria-label="Tiffy"
   data-tour={variant === "panel" ? "tiffy" : undefined}
   data-ph-no-autocapture
@@ -432,7 +433,7 @@
   on:drop={onDrop}
 >
   {#if variant === "hero"}
-    <h1 class="ai-hero-title">What are we making today?</h1>
+    <h1 class="ai-hero-title">{$t.tiffy.heroTitle}</h1>
   {:else}
     <header class="ai-chat-header" class:has-history={Boolean(versions)}>
       {#if onBack}
@@ -440,10 +441,10 @@
           type="button"
           class="ai-chat-back"
           data-tour="home"
-          aria-label="Back to home"
+          aria-label={$t.tiffy.backHome}
           title={$generationStore.isActive
-            ? "Tiffy is still working on this video"
-            : "Back to home"}
+            ? $t.tiffy.stillWorking
+            : $t.tiffy.backHome}
           disabled={$generationStore.isActive}
           on:click={() => onBack?.()}><ArrowLeft size={17} /></button
         >
@@ -452,16 +453,16 @@
       {/if}
       <span class="ai-chat-identity">
         <strong>{title || "Tiffy"}</strong>
-        <small>Tiffy · changes preview live</small>
+        <small>{$t.tiffy.livePreview}</small>
       </span>
       {#if versions}
         <button
           type="button"
           class="ai-chat-history"
           class:is-open={versionsOpen}
-          aria-label={versionsOpen ? "Back to chat" : "Versions"}
+          aria-label={versionsOpen ? $t.tiffy.backToChat : $t.tiffy.versions}
           aria-pressed={versionsOpen}
-          title="Versions"
+          title={$t.tiffy.versions}
           on:click={() => (versionsOpen = !versionsOpen)}
           ><History size={16} /></button
         >
@@ -485,8 +486,7 @@
     <div class="ai-chat-messages" aria-live="polite" bind:this={messagesList}>
       {#if assistantMessages.length === 0}
         <div class="ai-chat-message assistant">
-          Tell me what to change — copy, colors, pacing, music — and I’ll update
-          the video.
+          {$t.tiffy.intro}
         </div>
       {/if}
       {#each assistantMessages as message}
@@ -542,7 +542,7 @@
           <div>{message.text}</div>
           {#if message.role === "assistant" && message.credits}
             <div class="ai-message-credits">
-              Used {formatCredits(message.credits)} credits
+              {`${$t.tiffy.used} ${formatCredits(message.credits)} ${$t.tiffy.credits}`}
             </div>
           {/if}
           {#if message.role === "assistant" && isErrorMessage(message.text)}
@@ -552,7 +552,7 @@
               on:click={() => handleFixError(message.text)}
             >
               <Wand2 size={12} />
-              Fix
+              {$t.tiffy.fix}
             </button>
           {/if}
           {#if message.role === "assistant" && isRetryMessage(message.text)}
@@ -562,7 +562,7 @@
               on:click={() => retryLastPrompt()}
             >
               <RotateCcw size={12} />
-              Retry
+              {$t.tiffy.retry}
             </button>
           {/if}
         </div>
@@ -585,10 +585,10 @@
             </p>
           {:else if longGeneration}
             <p>
-              This may take a few minutes. You can check back when it’s done.
+              {$t.tiffy.takesMinutes}
             </p>
           {/if}
-          <ol aria-label="Generation progress">
+          <ol aria-label={$t.tiffy.progressAria}>
             {#each activitySteps as step, index}
               <li
                 class:is-complete={index < activityStepIndex}
@@ -605,7 +605,7 @@
     </div>
   {/if}
   {#if classifiedAssets.length > 0}
-    <div class="ai-chat-attachments" aria-label="Attached images and videos">
+    <div class="ai-chat-attachments" aria-label={$t.tiffy.attachedAria}>
       {#each classifiedAssets as asset (asset.id)}
         <span
           class="ai-attachment"
@@ -637,10 +637,10 @@
           <span class="ai-attachment-name">{asset.name}</span>
           <span class="ai-attachment-intent-tag"
             >{asset.intent === "reference"
-              ? "reference"
+              ? $t.tiffy.reference
               : asset.intent === "asset"
-                ? "media"
-                : "auto"}</span
+                ? $t.tiffy.media
+                : $t.tiffy.auto}</span
           >
           <button
             class="ai-attachment-remove"
@@ -654,7 +654,7 @@
     </div>
   {/if}
   {#if selectedAudio.length > 0}
-    <div class="ai-chat-attachments" aria-label="Music for this message">
+    <div class="ai-chat-attachments" aria-label={$t.tiffy.musicAria}>
       {#each selectedAudio as track (track.id)}
         <span
           class="ai-attachment is-music"
@@ -664,7 +664,7 @@
             ><Music size={11} /></span
           >
           <span class="ai-attachment-name">{track.title}</span>
-          <span class="ai-attachment-intent-tag">music</span>
+          <span class="ai-attachment-intent-tag">{$t.tiffy.music}</span>
           <button
             class="ai-attachment-remove"
             type="button"
@@ -686,14 +686,16 @@
         >
       {/if}
       <div class="ai-upload-progress-body">
-        <span>Uploading {uploadName || "image"} &mdash; {uploadProgress}%</span>
+        <span
+          >{`${$t.tiffy.uploading} ${uploadName || $t.tiffy.image} — ${uploadProgress}%`}</span
+        >
         <progress
           value={uploadProgress}
           max="100"
           aria-label={`Image upload ${uploadProgress}%`}
         ></progress>
       </div>
-      <span>Uploading image — {uploadProgress}%</span>
+      <span>{$t.tiffy.uploading} {$t.tiffy.image} — {uploadProgress}%</span>
       <progress
         value={uploadProgress}
         max="100"
@@ -703,7 +705,7 @@
   {/if}
   {#if insufficientCredits}
     <p class="ai-composer-credit-hint is-low" role="status">
-      Not enough credits — you have {formatCredits($creditBalance ?? 0)} left.
+      {$t.tiffy.notEnough.replace("{n}", formatCredits($creditBalance ?? 0))}
     </p>
   {/if}
   {#if quickAction && variant === "panel"}
@@ -738,10 +740,10 @@
           data-tour="brand"
           bind:this={brandButton}
           class:is-unset={!brandName}
-          aria-label="Choose Brand DNA"
+          aria-label={$t.tiffy.chooseBrand}
           aria-expanded={brandMenuOpen}
           aria-haspopup="menu"
-          title="Choose a Brand DNA or turn it off"
+          title={$t.tiffy.chooseBrandHint}
           disabled={$generationStore.isActive}
           on:click={() => {
             brandMenuOpen = !brandMenuOpen;
@@ -764,8 +766,8 @@
         >
           <Dna size={14} /><span
             >{selectedBrand === null
-              ? "No brand"
-              : (brandName ?? "Set up brand")}</span
+              ? $t.tiffy.noBrand
+              : (brandName ?? $t.tiffy.setUpBrand)}</span
           ><ChevronDown size={12} />
         </button>
         {#if brandMenuOpen}
@@ -773,7 +775,7 @@
             class="ai-brand-menu"
             role="menu"
             tabindex="-1"
-            aria-label="Brand DNA profiles"
+            aria-label={$t.tiffy.brandProfiles}
             on:keydown={(event) => {
               if (event.key === "Escape") {
                 brandMenuOpen = false;
@@ -804,7 +806,7 @@
               on:click={() => {
                 brandMenuOpen = false;
                 void onSelectBrand(null);
-              }}>No brand <span>Off until selected</span></button
+              }}>{$t.tiffy.noBrand} <span>{$t.tiffy.offUntil}</span></button
             >
             {#each brandProfiles as profile (profile.id)}
               <button
@@ -826,7 +828,7 @@
               on:click={() => {
                 brandMenuOpen = false;
                 onManageBrand();
-              }}>Manage Brand DNA</button
+              }}>{$t.tiffy.manageBrand}</button
             >
           </div>
         {/if}
@@ -838,14 +840,10 @@
             class:is-unset={voiceLocked || !generationNarration}
             data-tour="narration"
             type="button"
-            aria-label={voiceLocked
-              ? "Voice over, included in Starter and Pro"
-              : "Voice over"}
+            aria-label={voiceLocked ? $t.tiffy.voiceLocked : $t.tiffy.voice}
             aria-haspopup={voiceLocked ? undefined : "menu"}
             aria-expanded={voiceLocked ? undefined : narrationMenuOpen}
-            title={voiceLocked
-              ? "Voice over is included in Starter and Pro"
-              : "Turn the voice over on or off, or customize the voice"}
+            title={voiceLocked ? $t.tiffy.voiceLockedHint : $t.tiffy.voiceHint}
             disabled={$generationStore.isActive}
             on:click={() => {
               if (voiceLocked) {
@@ -869,11 +867,11 @@
             {:else}
               <VolumeX size={14} aria-hidden="true" />
             {/if}
-            <span>Voice over</span>
+            <span>{$t.tiffy.voice}</span>
             {#if !voiceLocked}<ChevronDown size={12} aria-hidden="true" />{/if}
           </button>
           {#if narrationMenuOpen}
-            <div class="ai-brand-menu" role="menu" aria-label="Voice over">
+            <div class="ai-brand-menu" role="menu" aria-label={$t.tiffy.voice}>
               <button
                 type="button"
                 role="menuitemradio"
@@ -881,7 +879,7 @@
                 on:click={() => {
                   generationNarration = true;
                   narrationMenuOpen = false;
-                }}>On</button
+                }}>{$t.tiffy.on}</button
               >
               <button
                 type="button"
@@ -890,7 +888,7 @@
                 on:click={() => {
                   generationNarration = false;
                   narrationMenuOpen = false;
-                }}>Off</button
+                }}>{$t.tiffy.off}</button
               >
               <button
                 type="button"
@@ -899,14 +897,14 @@
                 on:click={() => {
                   generationNarration = true;
                   voiceCustomOpen = !voiceCustomOpen;
-                }}>Customize voice</button
+                }}>{$t.tiffy.customizeVoice}</button
               >
               {#if voiceCustomOpen}
                 <input
                   class="ai-voice-note"
                   type="text"
-                  aria-label="Voice direction"
-                  placeholder="e.g. calm, warm female voice"
+                  aria-label={$t.tiffy.voiceDirection}
+                  placeholder={$t.tiffy.voiceExample}
                   maxlength="200"
                   bind:value={generationVoiceNote}
                   on:keydown={(event) => {
@@ -929,7 +927,7 @@
           data-tooltip={lengthLimitTip(maxSeconds)}
           on:click={onUpgradeLength}
           ><Clock size={14} aria-hidden="true" /><span
-            >Up to {maxSeconds} sec</span
+            >{$t.tiffy.upTo.replace("{n}", String(maxSeconds))}</span
           ></button
         >
       {/if}
@@ -937,11 +935,11 @@
     <textarea
       class="ai-composer-input"
       data-tour="prompt"
-      aria-label="Assistant prompt"
+      aria-label={$t.tiffy.promptAria}
       rows={variant === "hero" ? 2 : 1}
       placeholder={variant === "hero"
-        ? "Describe your video, or paste your script in plain words…"
-        : "What should we change?"}
+        ? $t.tiffy.placeholderNew
+        : $t.tiffy.placeholderEdit}
       bind:this={composerInput}
       bind:value={assistantDraft}
       on:input={resizeComposer}
@@ -971,10 +969,10 @@
           class="ai-composer-add"
           data-tour="attach"
           type="button"
-          aria-label="Attach an image or song"
+          aria-label={$t.tiffy.attach}
           aria-haspopup={hasLibraries ? "menu" : undefined}
           aria-expanded={hasLibraries ? addMenuOpen : undefined}
-          title="Attach images or songs, or drop or paste them here"
+          title={$t.tiffy.attachHint}
           disabled={uploadingMedia || $generationStore.isActive}
           on:click={addClicked}><Plus size={17} /></button
         >
@@ -984,14 +982,14 @@
               type="button"
               role="menuitem"
               on:click={() => pickFromMenu(onAttach)}
-              ><Upload size={15} /> Upload image or song</button
+              ><Upload size={15} /> {$t.tiffy.upload}</button
             >
             {#if onOpenAssets}
               <button
                 type="button"
                 role="menuitem"
                 on:click={() => pickFromMenu(onOpenAssets)}
-                ><Images size={15} /> From assets</button
+                ><Images size={15} /> {$t.tiffy.fromAssets}</button
               >
             {/if}
             {#if onOpenMusic}
@@ -999,7 +997,7 @@
                 type="button"
                 role="menuitem"
                 on:click={() => pickFromMenu(onOpenMusic)}
-                ><Music size={15} /> From music library</button
+                ><Music size={15} /> {$t.tiffy.fromMusic}</button
               >
             {/if}
           </div>
@@ -1016,7 +1014,7 @@
             aria-haspopup="listbox"
             aria-expanded={aspectMenuOpen}
             aria-controls="ai-aspect-options"
-            title="Choose where your video will be posted before Tiffy creates it"
+            title={$t.tiffy.shapeHint}
             disabled={$generationStore.isActive}
             bind:this={aspectButton}
             on:click={toggleAspectMenu}
@@ -1037,7 +1035,7 @@
               class="ai-aspect-menu"
               id="ai-aspect-options"
               role="listbox"
-              aria-label="Video shape"
+              aria-label={$t.tiffy.shape}
             >
               {#each aspectOptions as option, index (option.value)}
                 <button
@@ -1085,7 +1083,7 @@
             aria-label={`Reasoning effort: ${selectedEffort.label}`}
             aria-haspopup="menu"
             aria-expanded={effortMenuOpen}
-            title="Choose how thoroughly Tiffy reasons before building"
+            title={$t.tiffy.effortHint}
             disabled={$generationStore.isActive}
             bind:this={effortButton}
             on:click={() => {
@@ -1099,7 +1097,7 @@
             }}
           >
             <span
-              ><span class="ai-effort-prefix">{"Effort: "}</span
+              ><span class="ai-effort-prefix">{$t.tiffy.effort}</span
               >{selectedEffort.label}</span
             >
             <ChevronDown size={12} aria-hidden="true" />
@@ -1108,7 +1106,7 @@
             <div
               class="ai-effort-menu"
               role="menu"
-              aria-label="Reasoning effort"
+              aria-label={$t.tiffy.effortAria}
             >
               {#each effortOptions as option (option.value)}
                 <button
@@ -1140,8 +1138,8 @@
       <button
         class="ai-composer-send"
         aria-label={insufficientCredits
-          ? "Send message to Tiffy (not enough credits)"
-          : "Send message to Tiffy"}
+          ? $t.tiffy.sendNoCredits
+          : $t.tiffy.send}
         disabled={(!assistantDraft.trim() && classifiedAssets.length === 0) ||
           $generationStore.isActive ||
           uploadingMedia ||

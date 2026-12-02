@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
+  import { t } from "../i18n";
   import { Sparkles } from "lucide-svelte";
 
   function checkDismissed(): boolean {
@@ -68,28 +69,21 @@
       class:is-dismissing={isDismissing}
       role="dialog"
       aria-modal="true"
-      aria-label="Early development notice"
+      aria-label={$t.notice.aria}
     >
       <div class="notice-card-header">
         <span class="notice-badge">
           <Sparkles size={12} class="notice-badge-icon" />
-          <span>Beta</span>
+          <span>{$t.notice.beta}</span>
         </span>
-        <h3 class="notice-title">We’re still early.</h3>
+        <h3 class="notice-title">{$t.notice.title}</h3>
       </div>
 
       <div class="notice-card-body">
-        <p>
-          If the animation quality isn’t quite where you expected, we’re sorry.
-          Motify is still in early development, and generation quality depends
-          heavily on the AI models powering it.
-        </p>
-        <p>
-          We’re actively testing and improving our generation pipeline and
-          working toward better AI models and better results.
-        </p>
+        <p>{$t.notice.sorry}</p>
+        <p>{$t.notice.working}</p>
         <p class="notice-thanks">
-          <strong>Thank you for your patience while we build Motify.</strong>
+          <strong>{$t.notice.thanks}</strong>
         </p>
       </div>
 
@@ -100,7 +94,7 @@
           disabled={!isButtonEnabled}
           on:click={handleDismiss}
         >
-          I understand
+          {$t.notice.ok}
         </button>
       </div>
     </div>

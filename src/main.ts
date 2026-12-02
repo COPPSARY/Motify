@@ -1,4 +1,6 @@
 import "@fontsource-variable/inter";
+import "@fontsource-variable/kantumruy-pro";
+import "./i18n";
 import { mount } from "svelte";
 import { inject as injectVercelAnalytics } from "@vercel/analytics";
 import "./styles.css";

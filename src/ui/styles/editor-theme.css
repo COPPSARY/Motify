@@ -13,7 +13,7 @@
   --editor-accent-soft: rgba(10, 132, 255, 0.12);
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Helvetica Neue", Arial, sans-serif;
+    "Kantumruy Pro Variable", "Helvetica Neue", Arial, sans-serif;
   background: linear-gradient(180deg, #111113 0%, #0e0e10 24%, #0e0e10 100%);
 }
 
@@ -570,6 +570,7 @@
   --accent-gradient: linear-gradient(135deg, #5f8fe8 0%, #4eb392 100%);
   font-family:
     "Inter Variable",
+    "Kantumruy Pro Variable",
     Inter,
     -apple-system,
     BlinkMacSystemFont,

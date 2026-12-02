@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { t } from "../i18n";
   import {
     AppWindow,
     ArrowLeft,
@@ -119,19 +120,6 @@
         ? goal !== null
         : true;
 
-  const TITLES: Record<StepId, string> = {
-    role: "Which best describes you?",
-    volume: "How many videos do you need each month?",
-    kinds: "What kinds of videos do you usually make?",
-    goal: "What should your first video be?",
-  };
-  const BUBBLES: Record<StepId, string> = {
-    role: "This helps me tailor things for you. You can change it later.",
-    volume: "A rough idea is fine. I'll use it to suggest a plan later.",
-    kinds: `Pick up to ${MAX_KINDS}. It's only so I can get to know you.`,
-    goal: "Next you'll add your pictures, then I'll make it. It takes about 2 minutes.",
-  };
-
   function toggleKind(id: string) {
     const next = new Set(kinds);
     if (next.has(id)) next.delete(id);
@@ -162,6 +150,15 @@
     sync(active);
     return { update: sync };
   }
+
+  /** A choice's words in the interface language; English when there is no translation. */
+  $: word = (choice: { id: string; label: string; detail?: string }) => {
+    const local = $t.welcome.choices[choice.id];
+    return {
+      label: local?.label || choice.label,
+      detail: local ? local.detail : (choice.detail ?? ""),
+    };
+  };
 </script>
 
 <div class="wf" role="dialog" aria-modal="true" aria-labelledby="wf-title">
@@ -170,7 +167,7 @@
       <button
         type="button"
         class="wf__icon"
-        aria-label="Back"
+        aria-label={$t.welcome.back}
         disabled={step === 0}
         on:click={back}
       >
@@ -179,30 +176,32 @@
       <div
         class="wf__progress"
         role="progressbar"
-        aria-label="Setup progress"
+        aria-label={$t.welcome.progress}
         aria-valuemin="0"
         aria-valuemax="100"
         aria-valuenow={percent}
       >
         <span style={`width: ${percent}%`}></span>
       </div>
-      <button type="button" class="wf__skip" on:click={onSkip}>Skip</button>
+      <button type="button" class="wf__skip" on:click={onSkip}
+        >{$t.welcome.skip}</button
+      >
     </header>
 
     <main class="wf__body">
-      <h2 id="wf-title">{TITLES[current]}</h2>
+      <h2 id="wf-title">{$t.welcome.titles[current]}</h2>
 
       {#if current === "kinds" && canHover && Object.keys(kindExamples).length > 0}
-        <p class="wf__hint">Hover over a tile to see an example.</p>
+        <p class="wf__hint">{$t.welcome.hoverHint}</p>
       {:else if current === "goal" && filtered}
-        <p class="wf__hint">Picked for what you usually make.</p>
+        <p class="wf__hint">{$t.welcome.pickedHint}</p>
       {/if}
 
       {#if current === "role"}
         <div
           class="wf__list"
           role="radiogroup"
-          aria-label="Which best describes you"
+          aria-label={$t.welcome.roleAria}
         >
           {#each ROLE_CHOICES as choice (choice.id)}
             <button
@@ -213,13 +212,17 @@
               aria-checked={role === choice.id}
               on:click={() => (role = choice.id)}
             >
-              <strong>{choice.label}</strong>
-              <span>{choice.detail}</span>
+              <strong>{word(choice).label}</strong>
+              <span>{word(choice).detail}</span>
             </button>
           {/each}
         </div>
       {:else if current === "volume"}
-        <div class="wf__list" role="radiogroup" aria-label="Videos each month">
+        <div
+          class="wf__list"
+          role="radiogroup"
+          aria-label={$t.welcome.volumeAria}
+        >
           {#each VOLUME_CHOICES as choice (choice.id)}
             <button
               type="button"
@@ -229,13 +232,13 @@
               aria-checked={volume === choice.id}
               on:click={() => (volume = choice.id)}
             >
-              <strong>{choice.label}</strong>
-              <span>{choice.detail}</span>
+              <strong>{word(choice).label}</strong>
+              <span>{word(choice).detail}</span>
             </button>
           {/each}
         </div>
       {:else if current === "kinds"}
-        <div class="wf__tiles" role="group" aria-label="Kinds of video">
+        <div class="wf__tiles" role="group" aria-label={$t.welcome.kindsAria}>
           {#each KIND_CHOICES as choice (choice.id)}
             {@const on = kinds.has(choice.id)}
             <button
@@ -268,7 +271,7 @@
                   />
                 </span>
               {/if}
-              <span class="wf__tile-label">{choice.label}</span>
+              <span class="wf__tile-label">{word(choice).label}</span>
               {#if on}
                 <span class="wf__tile-check" aria-hidden="true"
                   ><Check size={14} /></span
@@ -278,7 +281,11 @@
           {/each}
         </div>
       {:else}
-        <div class="wf__goals" role="radiogroup" aria-label="Your first video">
+        <div
+          class="wf__goals"
+          role="radiogroup"
+          aria-label={$t.welcome.goalAria}
+        >
           {#each shownGoals as choice (choice.id)}
             <button
               type="button"
@@ -309,8 +316,8 @@
                   ></video>
                 {/if}
               </span>
-              <strong>{choice.label}</strong>
-              <span class="wf__detail">{choice.detail}</span>
+              <strong>{word(choice).label}</strong>
+              <span class="wf__detail">{word(choice).detail}</span>
             </button>
           {/each}
         </div>
@@ -320,7 +327,7 @@
             class="wf__link"
             on:click={() => (showAllGoals = true)}
           >
-            Show all options
+            {$t.welcome.showAll}
           </button>
         {/if}
       {/if}
@@ -328,7 +335,7 @@
 
     <div class="wf__tiffy">
       <TiffyMark size={28} />
-      <p>{BUBBLES[current]}</p>
+      <p>{$t.welcome.bubbles[current].replace("{n}", String(MAX_KINDS))}</p>
     </div>
 
     <footer class="wf__footer">
@@ -338,7 +345,7 @@
         disabled={!canContinue}
         on:click={next}
       >
-        {last ? "Add my pictures" : "Continue"}
+        {last ? $t.welcome.addPictures : $t.welcome.continue}
       </button>
     </footer>
   </div>

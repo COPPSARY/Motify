@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { t, tr } from "../../i18n";
   import { Eye, EyeOff } from "lucide-svelte";
   import {
     AuthError,
@@ -37,13 +38,8 @@
   let otpStatus = "";
 
   $: isSignUp = mode === "signup";
-  $: heading =
-    title || (isSignUp ? "Turn a prompt into a video" : "Welcome back");
-  $: lede =
-    subtitle ||
-    (isSignUp
-      ? "You describe it. Motify makes it."
-      : "Log in to keep making videos with Motify.");
+  $: heading = title || (isSignUp ? $t.auth.signupTitle : $t.auth.welcomeBack);
+  $: lede = subtitle || (isSignUp ? $t.auth.signupBody : $t.auth.loginBody);
 
   function switchMode(next: "signin" | "signup"): void {
     mode = next;
@@ -55,9 +51,7 @@
 
   function readableError(error: unknown): string {
     if (error instanceof AuthError) return error.message;
-    return error instanceof Error
-      ? error.message
-      : "Something went wrong. Try again.";
+    return error instanceof Error ? error.message : tr().auth.errors.generic;
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -65,16 +59,15 @@
     if (busy) return;
     const address = email.trim();
     if (!address || !password) {
-      errorMessage = "Enter your email and password to continue.";
+      errorMessage = tr().auth.errors.missing;
       return;
     }
     if (isSignUp && password.length < 8) {
-      errorMessage = "Choose a password of at least 8 characters.";
+      errorMessage = tr().auth.errors.short;
       return;
     }
     if (isSignUp && !acceptedTerms) {
-      errorMessage =
-        "Agree to the Terms & Conditions and Privacy Policy to create an account.";
+      errorMessage = tr().auth.errors.terms;
       return;
     }
     busy = true;
@@ -98,7 +91,7 @@
         error.code === "ACCOUNT_ALREADY_EXISTS"
       ) {
         mode = "signin";
-        errorMessage = "That account already exists. Log in instead.";
+        errorMessage = tr().auth.errors.exists;
       } else if (
         error instanceof AuthError &&
         error.code === "EMAIL_NOT_VERIFIED"
@@ -133,7 +126,7 @@
     otpStatus = "";
     try {
       await resendSignupOtp(verificationSentTo);
-      otpStatus = "A new code was sent.";
+      otpStatus = tr().auth.errors.resent;
       otpCode = "";
       await tick();
       otpInput?.focus();
@@ -147,7 +140,7 @@
   async function verifyOtp(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy || !/^\d{6,10}$/.test(otpCode)) {
-      errorMessage = "Enter the 6–10 digit code from your email.";
+      errorMessage = tr().auth.errors.code;
       return;
     }
     busy = true;
@@ -181,15 +174,14 @@
 
   {#if verificationSentTo}
     <header class="auth-panel__head" role="status">
-      <h2 id="auth-panel-title">Check your inbox</h2>
+      <h2 id="auth-panel-title">{$t.auth.checkInbox}</h2>
       <p>
-        Enter the verification code sent to <strong>{verificationSentTo}</strong
-        >.
+        {$t.auth.codeSentTo} <strong>{verificationSentTo}</strong>.
       </p>
     </header>
     <form class="auth-panel__form" on:submit={verifyOtp}>
       <label class="auth-panel__field">
-        <span>Verification code</span>
+        <span>{$t.auth.code}</span>
         <input
           bind:this={otpInput}
           bind:value={otpCode}
@@ -198,8 +190,8 @@
           autocomplete="one-time-code"
           pattern={"[0-9]{6,10}"}
           maxlength="10"
-          placeholder="Enter code"
-          aria-label="Verification code"
+          placeholder={$t.auth.enterCode}
+          aria-label={$t.auth.code}
           required
         />
       </label>
@@ -210,20 +202,20 @@
           {otpStatus}
         </p>{/if}
       <button class="auth-panel__google" type="submit" disabled={busy}>
-        {busy ? "Verifying…" : "Verify email"}
+        {busy ? $t.auth.verifying : $t.auth.verify}
       </button>
     </form>
     <div class="auth-panel__rule"></div>
     <p class="auth-panel__switch">
-      No code?
+      {$t.auth.noCode}
       <button type="button" disabled={busy} on:click={resendOtp}
-        >Resend it</button
+        >{$t.auth.resend}</button
       >
       <span aria-hidden="true">·</span>
       <button
         type="button"
         disabled={busy}
-        on:click={() => switchMode("signin")}>Back to log in</button
+        on:click={() => switchMode("signin")}>{$t.auth.backToLogin}</button
       >
     </p>
   {:else}
@@ -255,37 +247,39 @@
           d="M12 5.96c1.47 0 2.79.51 3.83 1.51l2.87-2.87C16.96 2.96 14.7 2 12 2a9.98 9.98 0 0 0-8.94 5.5l3.33 2.59C7.18 7.72 9.39 5.96 12 5.96Z"
         />
       </svg>
-      Continue with Google
+      {$t.auth.google}
     </a>
 
-    <div class="auth-panel__divider"><span>or use email</span></div>
+    <div class="auth-panel__divider"><span>{$t.auth.orEmail}</span></div>
 
     <form class="auth-panel__form" on:submit={submit}>
       <label class="auth-panel__field">
-        <span class="auth-panel__label">Email</span>
+        <span class="auth-panel__label">{$t.auth.email}</span>
         <input
           bind:value={email}
           type="email"
           autocomplete="email"
-          placeholder="Email address"
+          placeholder={$t.auth.emailPlaceholder}
           required
         />
       </label>
       <label class="auth-panel__field">
-        <span class="auth-panel__label">Password</span>
+        <span class="auth-panel__label">{$t.auth.password}</span>
         <span class="auth-panel__password">
           <input
             bind:value={password}
             type={showPassword ? "text" : "password"}
             autocomplete={isSignUp ? "new-password" : "current-password"}
-            placeholder={isSignUp ? "Password (8+ characters)" : "Password"}
+            placeholder={isSignUp ? $t.auth.passwordNew : $t.auth.password}
             minlength="8"
             required
           />
           <button
             type="button"
             class="auth-panel__reveal"
-            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-label={showPassword
+              ? $t.auth.hidePassword
+              : $t.auth.showPassword}
             aria-pressed={showPassword}
             on:click={() => (showPassword = !showPassword)}
           >
@@ -297,13 +291,13 @@
         <label class="auth-panel__terms">
           <input type="checkbox" bind:checked={acceptedTerms} required />
           <span>
-            I agree to the
+            {$t.auth.agree}
             <a href={TERMS_URL} target="_blank" rel="noopener noreferrer"
-              >Terms of Service</a
+              >{$t.auth.terms}</a
             >
-            and
+            {$t.auth.and}
             <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer"
-              >Privacy Policy</a
+              >{$t.auth.privacy}</a
             >.
           </span>
         </label>
@@ -317,22 +311,23 @@
         disabled={busy || (isSignUp && !acceptedTerms)}
       >
         {#if isSignUp}
-          {busy ? "Creating account…" : "Create account"}
+          {busy ? $t.auth.creating : $t.auth.create}
         {:else}
-          {busy ? "Logging in…" : "Log in with email"}
+          {busy ? $t.auth.loggingIn : $t.auth.loginEmail}
         {/if}
       </button>
     </form>
 
     <!-- Google can create an account from either mode, so the notice stays in both. -->
     <p class="auth-panel__legal">
-      By continuing{isSignUp ? " with Google" : ""}, you agree to the
+      {$t.auth.byContinuing}{isSignUp ? $t.auth.withGoogle : ""}{$t.auth
+        .youAgree}
       <a href={TERMS_URL} target="_blank" rel="noopener noreferrer"
-        >Terms of Service</a
+        >{$t.auth.terms}</a
       >
-      and
+      {$t.auth.and}
       <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer"
-        >Privacy Policy</a
+        >{$t.auth.privacy}</a
       >.
     </p>
 
@@ -340,14 +335,14 @@
 
     <p class="auth-panel__switch">
       {#if isSignUp}
-        Already have an account?
+        {$t.auth.haveAccount}
         <button type="button" on:click={() => switchMode("signin")}
-          >Log in</button
+          >{$t.auth.logIn}</button
         >
       {:else}
-        New to Motify?
+        {$t.auth.newTo}
         <button type="button" on:click={() => switchMode("signup")}
-          >Create account</button
+          >{$t.auth.create}</button
         >
       {/if}
     </p>

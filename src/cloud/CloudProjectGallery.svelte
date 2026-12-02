@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, tr } from "../i18n";
   import { createEventDispatcher, onMount, tick } from "svelte";
   import {
     Check,
@@ -552,25 +553,32 @@
 
   function formatUpdatedAt(value: string): string {
     const timestamp = new Date(value).getTime();
-    if (!Number.isFinite(timestamp)) return "Saved recently";
+    const copy = tr().gallery;
+    if (!Number.isFinite(timestamp)) return copy.savedRecently;
     const elapsedMinutes = Math.max(
       0,
       Math.floor((Date.now() - timestamp) / 60000),
     );
-    if (elapsedMinutes < 1) return "Saved just now";
-    if (elapsedMinutes < 60) return `Saved ${elapsedMinutes}m ago`;
+    if (elapsedMinutes < 1) return copy.savedNow;
+    if (elapsedMinutes < 60)
+      return copy.savedMinutes.replace("{n}", String(elapsedMinutes));
     const elapsedHours = Math.floor(elapsedMinutes / 60);
-    if (elapsedHours < 24) return `Saved ${elapsedHours}h ago`;
+    if (elapsedHours < 24)
+      return copy.savedHours.replace("{n}", String(elapsedHours));
     const elapsedDays = Math.floor(elapsedHours / 24);
-    if (elapsedDays < 7) return `Saved ${elapsedDays}d ago`;
-    return `Saved ${new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-      year:
-        new Date(value).getFullYear() === new Date().getFullYear()
-          ? undefined
-          : "numeric",
-    }).format(new Date(value))}`;
+    if (elapsedDays < 7)
+      return copy.savedDays.replace("{n}", String(elapsedDays));
+    return copy.savedOn.replace(
+      "{date}",
+      new Intl.DateTimeFormat(undefined, {
+        month: "short",
+        day: "numeric",
+        year:
+          new Date(value).getFullYear() === new Date().getFullYear()
+            ? undefined
+            : "numeric",
+      }).format(new Date(value)),
+    );
   }
 
   function durationLabel(seconds: number): string {
@@ -628,7 +636,7 @@
     >
       <header class="cloud-projects-header">
         <div class="cloud-projects-heading">
-          <h2 id="cloud-projects-title">My Videos</h2>
+          <h2 id="cloud-projects-title">{$t.gallery.title}</h2>
           <p>
             {#if user}Pick up where you left off, {user.displayName ||
                 user.email}.{:else}Your saved Motify projects.{/if}
@@ -637,7 +645,7 @@
         <div class="cloud-header-actions">
           {#if state === "ready" && workspaces.length > 0}
             <label class="cloud-workspace-select">
-              <span>Workspace</span>
+              <span>{$t.gallery.workspace}</span>
               <select
                 value={workspaceId}
                 on:change={changeWorkspace}
@@ -652,8 +660,8 @@
               class="cloud-icon-button"
               on:click={refreshProjects}
               disabled={busy}
-              aria-label="Refresh projects"
-              title="Refresh projects"
+              aria-label={$t.gallery.refresh}
+              title={$t.gallery.refresh}
             >
               <RefreshCcw class={busy ? "cloud-spin" : ""} size={16} />
             </button>
@@ -662,7 +670,7 @@
             <button
               class="cloud-icon-button"
               on:click={close}
-              aria-label="Close projects"
+              aria-label={$t.gallery.close}
             >
               <X size={18} />
             </button>
@@ -674,7 +682,7 @@
         <div
           class="cloud-gallery-skeleton"
           aria-busy="true"
-          aria-label="Loading your videos"
+          aria-label={$t.gallery.loading}
         >
           {#each [0, 1, 2] as card (card)}
             <div class="cloud-skeleton-card" aria-hidden="true">
@@ -688,7 +696,7 @@
         <div class="auth-split auth-split--page">
           <div class="auth-split__form">
             <AuthPanel
-              subtitle="Log in to open your recent projects, saved across every device."
+              subtitle={$t.gallery.loginSubtitle}
               onauthenticated={bootstrap}
             />
           </div>
@@ -696,7 +704,7 @@
         </div>
       {:else if state === "error"}
         <div class="cloud-projects-state">
-          <strong>Cloud connection unavailable</strong>
+          <strong>{$t.gallery.offline}</strong>
           <p>{errorMessage}</p>
           <button class="cloud-primary" on:click={bootstrap}>
             <RefreshCcw size={15} /> Try again
@@ -705,8 +713,8 @@
       {:else if workspaces.length === 0}
         <div class="cloud-projects-state">
           <Film size={24} />
-          <strong>No workspace is available</strong>
-          <p>A workspace is required before you can save a Motify project.</p>
+          <strong>{$t.gallery.noWorkspace}</strong>
+          <p>{$t.gallery.needWorkspace}</p>
         </div>
       {:else}
         <div class="cloud-gallery-toolbar">
@@ -715,8 +723,8 @@
             <input
               bind:value={searchQuery}
               type="search"
-              placeholder="Search projects"
-              aria-label="Search projects"
+              placeholder={$t.gallery.search}
+              aria-label={$t.gallery.search}
             />
           </label>
           <span
@@ -729,11 +737,11 @@
           <div class="cloud-gallery-error" role="alert">
             <span>
               {errorMessage}{conflictRevision
-                ? ` Latest save: ${conflictRevision}.`
+                ? ` ${$t.gallery.latestSave} ${conflictRevision}.`
                 : ""}
             </span>
             {#if conflictRevision}<button on:click={reloadCurrent}
-                >Open latest</button
+                >{$t.gallery.openLatest}</button
               >{/if}
           </div>
         {/if}
@@ -744,30 +752,28 @@
             on:submit|preventDefault={createProject}
           >
             <div>
-              <strong>Name this video</strong>
-              <span
-                >It's saved to your workspace so you can come back to it.</span
-              >
+              <strong>{$t.gallery.nameTitle}</strong>
+              <span>{$t.gallery.nameBody}</span>
             </div>
             <input
               id="cloud-new-project-name"
               bind:value={newProjectName}
               maxlength="120"
-              aria-label="New project name"
+              aria-label={$t.gallery.nameAria}
               required
             />
             <div class="cloud-create-actions">
               <button type="button" on:click={() => (createMode = false)}
-                >Cancel</button
+                >{$t.gallery.cancel}</button
               >
               <button class="cloud-primary" disabled={busy || !canWrite()}>
-                {busy ? "Saving…" : "Save video"}
+                {busy ? $t.gallery.saving : $t.gallery.save}
               </button>
             </div>
           </form>
         {/if}
 
-        <main class="cloud-project-gallery" aria-label="Recent projects">
+        <main class="cloud-project-gallery" aria-label={$t.gallery.recentAria}>
           {#each filteredProjects as project}
             <article
               class:active={currentProject?.id === project.id}
@@ -794,7 +800,7 @@
                   />
                 {/if}
                 <span class="cloud-cover-open"
-                  ><FolderOpen size={14} /> Open</span
+                  ><FolderOpen size={14} /> {$t.gallery.open}</span
                 >
                 <span class="cloud-cover-duration">
                   <Clock3 size={11} />
@@ -814,8 +820,8 @@
                   class="cloud-card-menu"
                   on:click={() => showDetails(project)}
                   disabled={busy}
-                  aria-label={`Manage ${project.name}`}
-                  title="Project details"
+                  aria-label={`${$t.gallery.manage} ${project.name}`}
+                  title={$t.gallery.details}
                 >
                   <MoreHorizontal size={17} />
                 </button>
@@ -825,17 +831,17 @@
             {#if searchQuery}
               <div class="cloud-gallery-empty">
                 <Search size={22} />
-                <strong>No projects match “{searchQuery}”</strong>
-                <button on:click={() => (searchQuery = "")}>Clear search</button
+                <strong>{$t.gallery.noMatch.replace("{q}", searchQuery)}</strong
+                >
+                <button on:click={() => (searchQuery = "")}
+                  >{$t.gallery.clearSearch}</button
                 >
               </div>
             {:else}
               <div class="cloud-gallery-empty">
                 <Film size={22} />
-                <strong>No videos yet</strong>
-                <span
-                  >Describe one on the Create page and it will appear here.</span
-                >
+                <strong>{$t.gallery.empty}</strong>
+                <span>{$t.gallery.emptyBody}</span>
               </div>
             {/if}
           {/each}
@@ -845,18 +851,18 @@
           <button
             class="cloud-details-scrim"
             on:click={closeDetails}
-            aria-label="Close project details"
+            aria-label={$t.gallery.closeDetails}
           ></button>
-          <aside class="cloud-project-details" aria-label="Project details">
+          <aside class="cloud-project-details" aria-label={$t.gallery.details}>
             <header>
               <div>
-                <strong>Project details</strong>
+                <strong>{$t.gallery.details}</strong>
                 <span>{formatUpdatedAt(detailsProject.updatedAt)}</span>
               </div>
               <button
                 class="cloud-icon-button"
                 on:click={closeDetails}
-                aria-label="Close details"
+                aria-label={$t.gallery.closeDetails}
               >
                 <X size={17} />
               </button>
@@ -870,7 +876,7 @@
               <div class="cloud-details-body">
                 <div class="cloud-rename-row">
                   <label>
-                    Project name
+                    {$t.gallery.name}
                     <input
                       bind:value={detailsName}
                       maxlength="120"
@@ -882,7 +888,7 @@
                     disabled={busy ||
                       !canWrite() ||
                       detailsName.trim() === detailsProject.name}
-                    aria-label="Save project name"
+                    aria-label={$t.gallery.saveName}
                   >
                     <Check size={15} />
                   </button>
@@ -890,15 +896,15 @@
 
                 <dl class="cloud-project-facts">
                   <div>
-                    <dt>Canvas</dt>
+                    <dt>{$t.gallery.canvas}</dt>
                     <dd>{detailsProject.width} × {detailsProject.height}</dd>
                   </div>
                   <div>
-                    <dt>Frame rate</dt>
+                    <dt>{$t.gallery.fps}</dt>
                     <dd>{detailsProject.fps} fps</dd>
                   </div>
                   <div>
-                    <dt>Duration</dt>
+                    <dt>{$t.gallery.duration}</dt>
                     <dd>{durationLabel(detailsProject.duration)}</dd>
                   </div>
                 </dl>
@@ -906,7 +912,7 @@
                 <section class="cloud-latest-save">
                   <Clock3 size={16} />
                   <div>
-                    <strong>Latest save protected</strong>
+                    <strong>{$t.gallery.protected}</strong>
                     <span>{formatUpdatedAt(detailsProject.updatedAt)}</span>
                   </div>
                 </section>
@@ -920,7 +926,9 @@
                   disabled={busy || !canWrite()}
                 >
                   <Trash2 size={14} />
-                  {confirmDelete ? "Confirm archive" : "Archive project"}
+                  {confirmDelete
+                    ? $t.gallery.confirmArchive
+                    : $t.gallery.archive}
                 </button>
                 <button
                   class="cloud-primary"
