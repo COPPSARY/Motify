@@ -7,10 +7,12 @@ import {
   estimateToolCredits,
   GUIDED_TOOLS,
   guideMessage,
+  isTallLook,
   missingInput,
   moveBeat,
   removeBeat,
   retimeBeats,
+  startTools,
   toolVideo,
   type GuidedTool,
 } from "./guided-tools";
@@ -26,9 +28,42 @@ describe("guided tools", () => {
     expect(GUIDED_TOOLS.map((item) => [item.id, item.look])).toEqual([
       ["product-walkthrough", "google-docs-product-demo"],
       ["product-launch", "figma-ai-agent"],
-      ["social-ad", "motiks-spicy-curls"],
+      ["social-ad", "christmas-sale-ad"],
       ["story", "paper-moon"],
+      ["holiday", "khmer-new-year-greeting"],
+      ["event", "water-festival-invite"],
     ]);
+  });
+
+  it("puts one card on the create page for each example video", () => {
+    expect(startTools().map((item) => item.id)).toEqual([
+      "product-launch",
+      "social-ad",
+      "holiday",
+      "event",
+    ]);
+  });
+
+  it("frames an upright example instead of cropping it", () => {
+    const templates = [
+      { slug: "khmer-new-year-greeting", aspectRatio: "9:16" },
+      { slug: "figma-ai-agent", aspectRatio: "16:9" },
+    ];
+    expect(isTallLook(tool("holiday"), templates)).toBe(true);
+    expect(isTallLook(tool("product-launch"), templates)).toBe(false);
+  });
+
+  it("needs the holiday or the event in the person's own words, in their language", () => {
+    const empty = { instructions: "", images: 2, hasBrand: true };
+    expect(missingInput(tool("holiday"), empty)).toBe(
+      "Say which holiday it's for.",
+    );
+    expect(missingInput(tool("event"), empty, "km")).toBe(
+      "ប្រាប់យើងថាជាកម្មវិធីអ្វី ពេលណា និងនៅឯណា។",
+    );
+    expect(
+      missingInput(tool("event"), { ...empty, instructions: "Opening day" }),
+    ).toBeNull();
   });
 
   it("puts screenshots first for a walkthrough and photos first for an ad", () => {
@@ -58,20 +93,20 @@ describe("guided tools", () => {
     };
     expect(
       guideMessage(tool("social-ad"), { ...options, instructions: "  " }),
-    ).toBe("Social media ad · 9:16 · 20 sec · Khmer");
+    ).toBe("Promo ad · 9:16 · 20 sec · Khmer");
     expect(
       guideMessage(tool("social-ad"), {
         ...options,
         instructions: "20% off this week",
       }),
-    ).toBe("Social media ad · 9:16 · 20 sec · Khmer\n\n20% off this week");
+    ).toBe("Promo ad · 9:16 · 20 sec · Khmer\n\n20% off this week");
     expect(
       guideMessage(tool("social-ad"), {
         ...options,
         instructions: "",
         format: "poster",
       }),
-    ).toBe("Social media ad · 1 scene · 9:16 · 20 sec · Khmer");
+    ).toBe("Promo ad · 1 scene · 9:16 · 20 sec · Khmer");
   });
 
   it("needs something to say what the film is about", () => {

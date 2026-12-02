@@ -2,7 +2,8 @@
   import { onDestroy, onMount } from "svelte";
   import { ArrowUpRight, X } from "lucide-svelte";
   import type { PromotionBanner as Banner } from "../cloud/projects-api";
-  import { countdown, promotionSale } from "../cloud/promotion-sale";
+  import { promotionSale } from "../cloud/promotion-sale";
+  import { t } from "../i18n";
   import { mountGlobe } from "./auth/globe";
 
   export let banner: Banner;
@@ -10,7 +11,6 @@
   export let onDismiss: () => void;
 
   $: sale = promotionSale(banner);
-  $: clock = countdown(new Date(banner.endsAt).getTime());
 
   let canvas: HTMLCanvasElement;
   let stopGlobe: (() => void) | undefined;
@@ -38,7 +38,7 @@
   <button
     class="promotion-close"
     type="button"
-    aria-label="Dismiss promotion"
+    aria-label={$t.promotion.dismiss}
     on:click={onDismiss}
   >
     <X size={14} />
@@ -55,12 +55,6 @@
       {/if}
     </div>
     <div class="promotion-side">
-      <span class="promotion-clock" aria-label="Time left">
-        {#if $clock.days !== "00"}<span><b>{$clock.days}</b><i>d</i></span>{/if}
-        <span><b>{$clock.hours}</b><i>h</i></span>
-        <span><b>{$clock.minutes}</b><i>m</i></span>
-        <span><b>{$clock.seconds}</b><i>s</i></span>
-      </span>
       {#if href}
         <a
           class="promotion-cta"
@@ -68,8 +62,10 @@
           target={href.startsWith("http") ? "_blank" : undefined}
           rel="noreferrer"
         >
-          {#if sale}Claim {sale.percent}% off{:else}{banner.ctaLabel ??
-              "See offer"}{/if}
+          {#if sale}{$t.promotion.claim.replace(
+              "{n}",
+              String(sale.percent),
+            )}{:else}{banner.ctaLabel ?? $t.promotion.seeOffer}{/if}
           <ArrowUpRight size={13} />
         </a>
       {/if}
@@ -199,31 +195,6 @@
     gap: 9px;
     flex-shrink: 0;
   }
-  .promotion-clock {
-    display: flex;
-    gap: 3px;
-  }
-  .promotion-clock span {
-    display: flex;
-    align-items: baseline;
-    gap: 1px;
-    padding: 3px 5px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 7px;
-    background: rgba(7, 8, 10, 0.7);
-    backdrop-filter: blur(6px);
-  }
-  .promotion-clock b {
-    font-size: 13px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-  .promotion-clock i {
-    color: rgba(255, 255, 255, 0.45);
-    font-size: 9px;
-    font-style: normal;
-  }
-
   .promotion-cta {
     display: inline-flex;
     align-items: center;

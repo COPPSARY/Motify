@@ -2,7 +2,7 @@
   import { ArrowUpRight, BadgePercent, Check, Copy, X } from "lucide-svelte";
   import { motifySiteHref, PRICING_URL } from "../../api/config";
   import type { PromotionBanner } from "../../cloud/projects-api";
-  import { countdown, promotionSale } from "../../cloud/promotion-sale";
+  import { promotionSale } from "../../cloud/promotion-sale";
 
   /** Called when the person heads to pricing to redeem, for analytics. */
   export let onRedeem: (() => void) | null = null;
@@ -16,7 +16,6 @@
   // The site applies a ?promo= code to the cards and checkout by itself.
   $: redeemHref =
     sale && promotion?.ctaUrl ? motifySiteHref(promotion.ctaUrl) : PRICING_URL;
-  $: clock = sale ? countdown(sale.endsAt) : null;
 
   let dialog: HTMLDialogElement;
   let view: "offer" | "confirm" = "offer";
@@ -79,11 +78,6 @@
   {#if saleName}
     <span class="me-discount-button__sale"
       ><em>{saleName}</em> {percent}% off</span
-    >
-    <small
-      >{#if $clock}{$clock.days !== "00"
-          ? `${$clock.days}:`
-          : ""}{$clock.hours}:{$clock.minutes}:{$clock.seconds}{/if}</small
     >
   {:else}
     <span>Get {percent}% off</span>

@@ -83,6 +83,24 @@ export const en = {
     signOut: "Sign out",
   },
 
+  model: {
+    label: "Model",
+    choose: "Choose the AI model",
+    current: "Model: {name}",
+    free: { name: "Free", description: "Fast and capable" },
+    pro: { name: "Pro", description: "Our most capable model" },
+    upgradeToUnlock: "Upgrade to unlock",
+    onPaidPlans: "{name}, on paid plans",
+    upsell: "Pro, our most capable model, comes with every paid plan.",
+    seePlans: "See plans",
+  },
+
+  promotion: {
+    claim: "Claim {n}% off",
+    seeOffer: "See offer",
+    dismiss: "Dismiss promotion",
+  },
+
   tiffy: {
     dropHint: "Drop images or songs to add them",
     heroTitle: "What are we making today?",

@@ -82,9 +82,13 @@ describe("GuidedStart", () => {
 
   it("shows the tools, then the form for the one picked", async () => {
     start();
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
     // Product walkthrough's demo does not play, so it has no card; onboarding still opens it.
     expect(document.body.textContent).not.toContain("Screenshots → video");
+    // One card for each example video, the Khmer showcase films among them.
+    expect(document.body.textContent).toContain("Holiday greeting");
+    expect(document.body.textContent).toContain("Event invite");
+    expect(document.body.textContent).not.toContain("Story animation");
     button("Product launch").click();
     await settle();
     expect(document.querySelector("h1")?.textContent).toContain(
@@ -96,7 +100,7 @@ describe("GuidedStart", () => {
 
     button("All tools").click();
     await settle();
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
   });
 
   it("opens a tool's form from outside, with instructions already in", async () => {
@@ -124,7 +128,7 @@ describe("GuidedStart", () => {
     };
     await instance.startWith("nope");
     await settle();
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
   });
 
   it("links to every template from under the cards", () => {
@@ -150,7 +154,7 @@ describe("GuidedStart", () => {
 
   it("sends the tool and the person's choices, and shows only those in the chat", async () => {
     start();
-    button("Social media ad").click();
+    button("Promo ad").click();
     await settle();
     button("Square post").click();
     button("Custom").click();
@@ -167,21 +171,21 @@ describe("GuidedStart", () => {
       seconds: 40,
       language: "km",
       format: "scenes",
-      look: "motiks-spicy-curls",
+      look: "christmas-sale-ad",
     });
     expect(result.aspect).toBe("1:1");
     expect(result.message).toBe(
-      "Social media ad · 1:1 · 40 sec · Khmer\n\n20% off this week",
+      "Promo ad · 1:1 · 40 sec · Khmer\n\n20% off this week",
     );
     expect(result.files).toEqual([]);
     // Sent, so the form gives way to the tools again.
-    expect(document.querySelectorAll(".gs-card")).toHaveLength(3);
+    expect(document.querySelectorAll(".gs-card")).toHaveLength(4);
   });
 
   it("holds a free plan to its length, and says why on the locked ones", async () => {
     const onUpgrade = vi.fn();
     start({ maxSeconds: 10, onUpgrade });
-    button("Social media ad").click();
+    button("Promo ad").click();
     await settle();
 
     const locked = [
@@ -218,11 +222,11 @@ describe("GuidedStart", () => {
       component as unknown as { startWith(id: string): Promise<void> }
     ).startWith("product-walkthrough");
     await settle();
-    // Only the Social media ad has formats to choose from.
+    // Only the Promo ad has formats to choose from.
     expect(document.body.textContent).not.toContain("Animated poster");
     button("All tools").click();
     await settle();
-    button("Social media ad").click();
+    button("Promo ad").click();
     await settle();
     button("1 scene").click();
     type("guide-instructions", "New spicy flavour");
@@ -231,7 +235,7 @@ describe("GuidedStart", () => {
 
     expect(lastResult().tool.format).toBe("poster");
     expect(lastResult().message).toBe(
-      "Social media ad · 1 scene · 9:16 · 15 sec · English\n\nNew spicy flavour",
+      "Promo ad · 1 scene · 9:16 · 15 sec · English\n\nNew spicy flavour",
     );
   });
 
@@ -372,7 +376,7 @@ describe("GuidedStart", () => {
       uploads: new Map(),
     });
     start({ onStoryboard });
-    button("Social media ad").click();
+    button("Promo ad").click();
     await settle();
     type("guide-instructions", "Meet Ledger");
     button("Preview the plan first").click();
@@ -423,7 +427,7 @@ describe("GuidedStart", () => {
       uploads: new Map(),
     });
     start({ onStoryboard });
-    button("Social media ad").click();
+    button("Promo ad").click();
     await settle();
     type("guide-instructions", "First idea");
     button("Preview the plan first").click();

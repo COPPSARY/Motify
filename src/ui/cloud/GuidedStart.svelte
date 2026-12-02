@@ -38,6 +38,7 @@
     missingInput,
     STORYBOARD_CREDITS,
     toolVideo,
+    isTallLook,
     type GuidedFormat,
     type GuidedLanguage,
     type GuidedTool,
@@ -133,11 +134,15 @@
   $: pictureCount =
     images.reference.length + images.asset.length + (logo ? 1 : 0);
   $: missing = tool
-    ? missingInput(tool, {
-        instructions,
-        images: pictureCount,
-        hasBrand: brand !== null,
-      })
+    ? missingInput(
+        tool,
+        {
+          instructions,
+          images: pictureCount,
+          hasBrand: brand !== null,
+        },
+        $lang,
+      )
     : null;
   $: slots = tool ? slotsOf(localizeTool(tool, $lang)) : [];
   $: boardPictures = board ? picturesOf(board.uploads) : new Map();
@@ -368,11 +373,15 @@
       document.getElementById("guide-seconds")?.focus();
       return null;
     }
-    const gap = missingInput(tool, {
-      instructions,
-      images: images.reference.length + images.asset.length + (logo ? 1 : 0),
-      hasBrand: brand !== null,
-    });
+    const gap = missingInput(
+      tool,
+      {
+        instructions,
+        images: images.reference.length + images.asset.length + (logo ? 1 : 0),
+        hasBrand: brand !== null,
+      },
+      $lang,
+    );
     if (gap) return null;
     return {
       tool: {
@@ -488,13 +497,14 @@
 
 {#if view}
   {@const demo = toolVideo(view, templates)}
+  {@const demoTall = isTallLook(view, templates)}
   <section class="gs-form" aria-labelledby="gs-form-title">
     <button type="button" class="gs-back" on:click={back}
       ><ArrowLeft size={15} /> {$t.guided.allTools}</button
     >
     <div class="gs-form-grid">
       <aside class="gs-example">
-        <span class="gs-media" data-type={view.id}>
+        <span class="gs-media" data-type={view.id} data-tall={demoTall || null}>
           {#if demo}
             <video
               src={demo}
@@ -1008,6 +1018,7 @@
       {#each startTools() as item (item.id)}
         {@const preview = toolVideo(item, templates)}
         {@const shown = localizeTool(item, $lang)}
+        {@const tall = isTallLook(item, templates)}
         <li>
           <button
             type="button"
@@ -1015,7 +1026,7 @@
             {disabled}
             on:click={() => pick(item)}
           >
-            <span class="gs-media" data-type={item.id}>
+            <span class="gs-media" data-type={item.id} data-tall={tall || null}>
               {#if preview}
                 <video
                   src={preview}
