@@ -14,7 +14,11 @@ import {
   moveSegment,
   placeCues,
   captionSize,
+  captionAccent,
   captionKeywords,
+  captionPalette,
+  captionStress,
+  emphasisSet,
   stackBreaks,
   cueWordTimes,
   placeSegments,
@@ -805,6 +809,44 @@ describe("caption key words", () => {
       false,
     ]);
     expect(captionKeywords(["hi"])).toEqual([true]);
+  });
+
+  it("puts the words the AI stressed, and numbers, first", () => {
+    const words = ["we", "doubled", "our", "sales", "in", "30", "days"];
+    expect(captionKeywords(words, emphasisSet(["sales"]))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    const keys = captionKeywords(words, emphasisSet(["sales"]));
+    expect(captionStress(words, keys, emphasisSet(["sales"]))).toBe(3);
+  });
+
+  it("gives a line no accent when nothing in it was stressed", () => {
+    const words = ["always", "be", "willing"];
+    const keys = captionKeywords(words, emphasisSet(["price"]));
+    expect(captionStress(words, keys, emphasisSet(["price"]))).toBe(-1);
+    // Captions made before stress lists still land on their heaviest word.
+    expect(captionStress(words, keys)).toBe(2);
+  });
+});
+
+describe("caption colours", () => {
+  it("lifts a dark brand colour so it reads over footage", () => {
+    expect(captionAccent("#38e8a0")).toBe("#38e8a0");
+    expect(captionAccent("#0b1f5c")).not.toBe("#0b1f5c");
+    expect(captionAccent("nonsense")).toBe("#ffd400");
+  });
+
+  it("builds key-word colours from the video's own accent", () => {
+    const palette = captionPalette("#2f6bff");
+    expect(palette).toHaveLength(3);
+    expect(palette[0]).toBe(captionAccent("#2f6bff"));
+    expect(new Set(palette).size).toBe(3);
   });
 
   it("stacks key words on their own lines with the small words tucked in", () => {

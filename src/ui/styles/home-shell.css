@@ -2030,3 +2030,14 @@
     transition: none;
   }
 }
+
+/* The AI Video Editor's home fills the page edge to edge; the generator's
+   composer stays mounted under it, hidden, for its forms and chat. */
+.code-editor-scope .me-page--home {
+  display: block;
+  padding: 0;
+}
+
+.code-editor-scope .me-create[hidden] {
+  display: none !important;
+}

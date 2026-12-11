@@ -29,7 +29,6 @@
   } from "../stores/credits";
   import {
     ArrowLeft,
-    ArrowRight,
     Braces,
     ChevronsUpDown,
     CirclePlay,
@@ -62,7 +61,6 @@
     Check,
     Sparkles,
     ArrowUp,
-    SquarePen,
     Type as TypeIcon,
     Upload,
     Volume2,
@@ -146,11 +144,11 @@
     TYPICAL_VIDEO_CREDITS,
     awaitingFirstVideo,
     planOfferDue,
-    profileToSave,
     goalById,
     welcomeNotes,
-    type WelcomeAnswers,
   } from "../onboarding/first-video";
+  import { welcomeProfile, type WelcomeAnswers } from "../onboarding/welcome";
+  import { videoTypeOf } from "../footage/recipes";
   import { drawCover, renderAuthoredFrame } from "../composition/frame-render";
   import { captureThumbnail } from "../composition/thumbnail";
   import {
@@ -584,6 +582,9 @@
     entitled: activeSubscription?.entitlements?.maxFilmSeconds,
     paid: Boolean(activePlan),
   });
+  /** The largest video this account can upload; the server enforces it too. Unknown until the plan is read. */
+  $: maxVideoBytes =
+    activeSubscription?.entitlements?.maxVideoBytes ?? VIDEO_MAX_BYTES;
   $: promotionHref = promotionBanner
     ? ((promotionBanner.ctaUrl
         ? motifySiteHref(promotionBanner.ctaUrl)
@@ -785,6 +786,15 @@
     mode === "cloud" && hasEditorProject
       ? readFootageEdit(cloudFiles["timeline.js"] ?? "")
       : null;
+  /**
+   * The AI Video Editor's home stands at "/" (and /footage): the generator's
+   * composer, its guided tools and its follow-up chat live at /generate.
+   */
+  $: editorHome =
+    mode === "cloud" &&
+    (centerPage === "create" || centerPage === "footage") &&
+    briefPrompt === null &&
+    !guideOpen;
   /** The footage tools take the right column and the timeline under the preview. */
   $: footageMode = Boolean(footageEdit) && !centerPage;
   /** Selected segment, title and caption ids; an instruction is about them. */
@@ -3178,43 +3188,40 @@
     });
   }
 
-  /** They answered the questions: save them, then open the form for their first video, which asks for the pictures and makes it. */
+  /**
+   * They answered the questions: save them and open the AI Video Editor on
+   * the kind of video they came to make. A prompt they brought from the
+   * landing page is a motion graphic, planned in the follow-up chat.
+   */
   async function finishWelcome(answers: WelcomeAnswers): Promise<void> {
     welcomeOpen = false;
     const held = welcomeHeldPrompt;
-    // Known now, not when the save returns: the follow-up chat plans from these answers.
-    onboardingProfile = { ...onboardingProfile, ...profileToSave(answers) };
+    const profile = welcomeProfile(answers);
+    // Known now, not when the save returns: the home page greets them with it.
+    onboardingProfile = { ...onboardingProfile, ...profile };
     welcomeHeldPrompt = "";
     captureEvent("onboarding profile answered", {
+      source: answers.source ?? "",
       role: answers.role ?? "",
-      monthly_videos: answers.monthlyVideos ?? "",
-      kinds: answers.interests.length,
-      goal: answers.goal,
+      video_type: answers.videoType,
       used_landing_prompt: Boolean(held),
     });
-    void updateOnboarding({
-      profile: profileToSave(answers),
-      step: FIRST_RUN_STEPS.firstVideo,
-    })
+    void updateOnboarding({ profile, completed: true })
       .then((state) => {
         onboardingProfile = state.profile;
       })
       .catch(() => undefined);
-    // A prompt they came with from the landing page is planned in the follow-up chat.
     pendingLandingPrompt = "";
     sessionStorage.removeItem("motionly_pending_prompt");
     sessionStorage.removeItem(PENDING_ASPECT_KEY);
-    firstVideoPending = true;
-    openPage("create");
-    await tick();
-    await tick();
     if (held) {
+      openPage("generate");
+      await tick();
+      await tick();
       openBrief(held);
       return;
     }
-    // No prompt yet: the form for their goal asks for the pictures and makes it.
-    const tool = goalById(answers.goal)?.tool;
-    if (tool) await guidedStart?.startWith(tool);
+    openPage("create");
   }
 
   /** Brings a returning account back to the first video's form, as it was when they answered the questions. */
@@ -3224,7 +3231,7 @@
     const tool = goal ? goalById(goal)?.tool : undefined;
     if (!tool) return;
     captureEvent("first video resumed", { goal: goal ?? "" });
-    openPage("create");
+    openPage("generate");
     await tick();
     await tick();
     await guidedStart?.startWith(tool);
@@ -3327,7 +3334,7 @@
     pendingLandingPrompt = "";
     sessionStorage.removeItem("motionly_pending_prompt");
     sessionStorage.removeItem(PENDING_ASPECT_KEY);
-    openPage("create");
+    openPage("generate");
     assistantDraft = held;
     void tick().then(() => resizeComposer());
   }
@@ -3376,7 +3383,8 @@
   function openBrief(prompt: string): void {
     briefPrompt = prompt;
     assistantDraft = "";
-    page = null;
+    // The chat stands on the generator's page, which it goes back to when closed.
+    page = hasEditorProject ? null : "generate";
     captureEvent("brief chat opened", { prompt_length: prompt.length });
   }
 
@@ -3571,9 +3579,22 @@
     return true;
   }
 
+  /**
+   * The AI Video Editor's composer sent words (and maybe pictures) but no footage:
+   * Motify makes it as a motion graphic, through the same planning chat as any prompt.
+   */
+  async function generateFromHome(
+    prompt: string,
+    pictures: File[],
+  ): Promise<void> {
+    assistantDraft = prompt;
+    if (pictures.length > 0) await handleChatDrop(pictures);
+    await submitAssistant(new SubmitEvent("submit"));
+  }
+
   /** Puts a template's prompt in Tiffy's composer on the create page. */
   function usePromptTemplate(prompt: string, assets: File[] = []): void {
-    openPage("create");
+    openPage("generate");
     assistantDraft = prompt;
     void tick().then(() => {
       resizeComposer();
@@ -3717,7 +3738,7 @@
       showNotice(
         `${asset.label || asset.fileName} is already in the next prompt.`,
       );
-      openPage("create");
+      openPage("generate");
       return;
     }
     if (stagedAssets.length >= MAX_PROMPT_IMAGES) {
@@ -3736,7 +3757,7 @@
         intent,
       },
     ];
-    openPage("create");
+    openPage("generate");
     showNotice(
       `${asset.label || asset.fileName} added to the next prompt${intent === "reference" ? " as a visual reference" : ""}.`,
     );
@@ -3836,7 +3857,7 @@
       showNotice(`A message can use up to ${MAX_SELECTED_AUDIO} songs.`);
       return;
     }
-    openPage("create");
+    openPage("generate");
     showNotice(`${track.title} will score your next prompt.`);
     void tick().then(() => composerInput?.focus());
   }
@@ -5995,8 +6016,21 @@ Voice over direction: ${voiceNote}`
           }
         : clip;
     });
+    const blank = emptyEdit(input.format);
+    // The Brand Kit's colour leads the captions and graphics; without one the
+    // AI picks a colour from the footage itself.
+    const brandColors =
+      selectedBrand !== null && brand && brand.revision > 0
+        ? brand.dna.visual.colors
+        : [];
+    const brandAccent = (["accent", "primary", "secondary"] as const)
+      .map((role) => brandColors.find((color) => color.role === role)?.hex)
+      .find((hex) => hex && /^#[0-9a-f]{6}$/i.test(hex));
     let edit: FootageEdit = {
-      ...emptyEdit(input.format),
+      ...blank,
+      ...(brandAccent
+        ? { theme: { ...blank.theme, accent: brandAccent } }
+        : {}),
       brief: input.brief,
       ...(brandName && brandName !== "Your brand"
         ? { business: brandName.slice(0, 120) }
@@ -6625,21 +6659,17 @@ Voice over direction: ${voiceNote}`
                 <div class="me-sidebar-primary">
                   <button
                     class="me-sidebar-link"
-                    class:me-active={centerPage === "create"}
-                    aria-current={centerPage === "create" ? "page" : undefined}
+                    class:me-active={centerPage === "create" ||
+                      centerPage === "footage" ||
+                      centerPage === "generate"}
+                    aria-current={centerPage === "create" ||
+                    centerPage === "footage" ||
+                    centerPage === "generate"
+                      ? "page"
+                      : undefined}
                     on:click={() => openPage("create")}
                   >
-                    <SquarePen size={16} /><span>{$t.nav.create}</span>
-                  </button>
-                  <button
-                    class="me-sidebar-link"
-                    class:me-active={centerPage === "footage"}
-                    aria-current={centerPage === "footage" ? "page" : undefined}
-                    on:click={() => openPage("footage")}
-                  >
-                    <Film size={16} /><span>{$t.nav.videoEditor}</span><span
-                      class="fx-beta">{$t.nav.beta}</span
-                    >
+                    <Film size={16} /><span>{$t.nav.videoEditor}</span>
                   </button>
                   <button
                     class="me-sidebar-link"
@@ -6951,7 +6981,9 @@ Voice over direction: ${voiceNote}`
           {#if centerPage}
             <div
               class="me-page"
-              class:me-page--create={centerPage === "create"}
+              class:me-page--create={centerPage === "create" ||
+                centerPage === "generate"}
+              class:me-page--home={editorHome}
             >
               {#if hasEditorProject}
                 <button
@@ -6961,8 +6993,25 @@ Voice over direction: ${voiceNote}`
                   ><ArrowLeft size={15} /> {$t.entries.backToVideo}</button
                 >
               {/if}
-              {#if centerPage === "create"}
+              {#if editorHome}
+                <FootageStart
+                  {workspaceId}
+                  onCreate={createFootageProject}
+                  onSignIn={() => openAuthDialog("signin")}
+                  userName={currentUser?.displayName ?? ""}
+                  videoType={videoTypeOf(onboardingProfile.videoType)}
+                  projects={sidebarProjects}
+                  projectsLoaded={recentsLoaded}
+                  onOpenProject={openRecentProject}
+                  {brandName}
+                  onBrandKit={() => navigate(BRAND_ROUTE)}
+                  onGenerate={generateFromHome}
+                  {maxVideoBytes}
+                />
+              {/if}
+              {#if centerPage === "create" || centerPage === "generate"}
                 <div
+                  hidden={editorHome}
                   class="me-create"
                   class:me-create--guide={guideOpen}
                   class:me-create--brief={briefPrompt !== null}
@@ -6988,36 +7037,10 @@ Voice over direction: ${voiceNote}`
                     hidden={guideOpen || briefPrompt !== null}
                   >
                     {@render tiffy("hero")}
-                    {#if mode === "cloud"}
-                      <div class="fx-entries">
-                        <button
-                          type="button"
-                          class="fx-entry"
-                          on:click={() => openPage("footage")}
-                        >
-                          <span
-                            class="fx-entry__icon fx-entry__icon--clips"
-                            aria-hidden="true"><Film size={20} /></span
-                          >
-                          <span class="fx-entry__text">
-                            <strong
-                              >{$t.entries.editor}
-                              <span class="fx-beta">{$t.entries.beta}</span
-                              ></strong
-                            >
-                            <small>{$t.entries.editorBody}</small>
-                          </span>
-                          <ArrowRight
-                            size={16}
-                            class="fx-entry__go"
-                            aria-hidden="true"
-                          />
-                        </button>
-                      </div>
-                    {/if}
                   </div>
                   <GuidedStart
                     bind:this={guidedStart}
+                    tools={false}
                     bind:open={guideOpen}
                     disabled={$generationStore.isActive}
                     brand={guideBrand}
@@ -7030,12 +7053,6 @@ Voice over direction: ${voiceNote}`
                     onUpgrade={openPricing}
                   />
                 </div>
-              {:else if centerPage === "footage"}
-                <FootageStart
-                  {workspaceId}
-                  onCreate={createFootageProject}
-                  onSignIn={() => openAuthDialog("signin")}
-                />
               {:else if centerPage === "psd"}
                 <PsdStart
                   {workspaceId}
@@ -8612,7 +8629,11 @@ Voice over direction: ${voiceNote}`
     />
   {/if}
   {#if welcomeOpen}
-    <WelcomeFlow onDone={finishWelcome} onSkip={skipWelcome} />
+    <WelcomeFlow
+      onDone={finishWelcome}
+      onSkip={skipWelcome}
+      name={currentUser?.displayName ?? ""}
+    />
   {/if}
   {#if firstVideoDoneOpen}
     <FirstVideoDone

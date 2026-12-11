@@ -123,8 +123,10 @@ describe("footage captions on the timeline", () => {
 });
 
 describe("styled captions", () => {
-  it("stacks a line around its key words, coloured in turn", () => {
+  it("stacks a line around its key words, the stressed one in the video's accent", () => {
     const edit = talking({ style: "stack", animation: "blur" });
+    edit.theme = { ...edit.theme, accent: "#2f6bff" };
+    edit.captions.emphasis = ["rest"];
     edit.captions.cues[0] = {
       ...edit.captions.cues[0]!,
       text: "do what you love and the rest will come",
@@ -132,15 +134,17 @@ describe("styled captions", () => {
     };
     const { root, timeline, words } = mount(edit);
     const keys = words().filter((word) => word.classList.contains("fx-key"));
-    expect(keys.map((word) => word.textContent)).toEqual([
-      "love",
-      "rest",
-      "come",
-    ]);
+    expect(keys.map((word) => word.textContent)).toEqual(["love", "rest"]);
+    // Only the stressed word wears the accent (lifted to read over footage).
     expect(keys.map((word) => word.style.getPropertyValue("--fx-key"))).toEqual(
-      ["#ffffff", "#ff2d9b", "#ffffff"],
+      ["", "#5686ff"],
     );
-    expect(root.querySelectorAll("#fx-cue-0 .fx-break").length).toBe(4);
+    expect(root.querySelectorAll("#fx-cue-0 .fx-stress")).toHaveLength(1);
+    // Every key word in the line shares one size, set by the longest.
+    expect(
+      new Set(keys.map((word) => word.style.getPropertyValue("--fx-len"))),
+    ).toEqual(new Set(["5"]));
+    expect(root.querySelectorAll("#fx-cue-0 .fx-break").length).toBe(3);
     // Blur in: each word waits for its moment.
     timeline.seek(0.6);
     expect(words()[0]!.style.opacity).not.toBe("0");

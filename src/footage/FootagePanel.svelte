@@ -16,6 +16,7 @@
     Upload,
   } from "lucide-svelte";
   import { tick } from "svelte";
+  import PickMenu from "../ui/cloud/PickMenu.svelte";
   import { importStock, searchStock, type StockItem } from "../api/stock";
   import {
     VIDEO_ACCEPT,
@@ -58,7 +59,7 @@
     CAPTION_FONTS,
     CAPTION_SIZE_MAX,
     CAPTION_SIZE_MIN,
-    STACK_TONES,
+    captionPalette,
     captionSize,
     cleanCaptionDesign,
     type CaptionDesign,
@@ -670,47 +671,56 @@
             </p>
             <label
               >Layout
-              <select
+              <PickMenu
+                variant="field"
+                label="Layout"
                 value={placement.name}
-                on:change={(e) =>
+                onSelect={(v) =>
                   cutaway &&
-                  text(e) !== "custom" &&
+                  v !== "custom" &&
                   onChange(
                     updateCutaway(
                       edit,
                       cutaway.id,
                       placePatch({
-                        name: text(e) as FootagePlacement["name"],
+                        name: v as FootagePlacement["name"],
                       }),
                     ),
                     "Overlay layout",
                   )}
-              >
-                <option value="top"
-                  >{edit.format === "16:9"
-                    ? "Left half, speaker on the right"
-                    : "Top half, speaker below"}</option
-                >
-                <option value="full">Full frame</option>
-                <option value="window">Small window over the speaker</option>
-                <option value="speaker-window"
-                  >Full frame, speaker in a small window</option
-                >
-                <option value="speaker-bubble"
-                  >Full frame, speaker in a round bubble</option
-                >
-                {#if placement.name === "custom"}
-                  <option value="custom">Custom</option>
-                {/if}
-              </select>
+                options={[
+                  {
+                    value: "top",
+                    label:
+                      edit.format === "16:9"
+                        ? "Left half, speaker on the right"
+                        : "Top half, speaker below",
+                  },
+                  { value: "full", label: "Full frame" },
+                  { value: "window", label: "Small window over the speaker" },
+                  {
+                    value: "speaker-window",
+                    label: "Full frame, speaker in a small window",
+                  },
+                  {
+                    value: "speaker-bubble",
+                    label: "Full frame, speaker in a round bubble",
+                  },
+                  ...(placement.name === "custom"
+                    ? [{ value: "custom", label: "Custom" }]
+                    : []),
+                ]}
+              />
             </label>
             {#if placement.name === "window" || placement.name === "speaker-window" || placement.name === "speaker-bubble"}
               <div class="fx-grid2">
                 <label
                   >Corner
-                  <select
-                    value={placement.corner}
-                    on:change={(e) =>
+                  <PickMenu
+                    variant="field"
+                    label="Corner"
+                    value={placement.corner ?? "top-left"}
+                    onSelect={(v) =>
                       cutaway &&
                       onChange(
                         updateCutaway(
@@ -718,22 +728,24 @@
                           cutaway.id,
                           placePatch({
                             ...placement,
-                            corner: text(e) as FootageCorner,
+                            corner: v as FootageCorner,
                           }),
                         ),
                         "Overlay corner",
                       )}
-                  >
-                    {#each FOOTAGE_CORNERS as corner (corner)}
-                      <option value={corner}>{CORNER_NAMES[corner]}</option>
-                    {/each}
-                  </select>
+                    options={FOOTAGE_CORNERS.map((corner) => ({
+                      value: corner,
+                      label: CORNER_NAMES[corner],
+                    }))}
+                  />
                 </label>
                 <label
                   >Size
-                  <select
-                    value={placement.size}
-                    on:change={(e) =>
+                  <PickMenu
+                    variant="field"
+                    label="Size"
+                    value={placement.size ?? "small"}
+                    onSelect={(v) =>
                       cutaway &&
                       onChange(
                         updateCutaway(
@@ -741,18 +753,16 @@
                           cutaway.id,
                           placePatch({
                             ...placement,
-                            size: text(e) as FootageWindowSize,
+                            size: v as FootageWindowSize,
                           }),
                         ),
                         "Overlay size",
                       )}
-                  >
-                    {#each FOOTAGE_WINDOW_SIZES as size (size)}
-                      <option value={size}
-                        >{size[0]?.toUpperCase()}{size.slice(1)}</option
-                      >
-                    {/each}
-                  </select>
+                    options={FOOTAGE_WINDOW_SIZES.map((size) => ({
+                      value: size,
+                      label: `${size[0]?.toUpperCase()}${size.slice(1)}`,
+                    }))}
+                  />
                 </label>
               </div>
             {/if}
@@ -913,37 +923,41 @@
             <div class="fx-grid2">
               <label
                 >Layout
-                <select
+                <PickMenu
+                  variant="field"
+                  label="Layout"
                   value={card.template}
-                  on:change={(e) =>
+                  onSelect={(v) =>
                     onChange(
                       updateCard(edit, cardId, {
-                        template: text(e) as FootageCard["template"],
+                        template: v as FootageCard["template"],
                       }),
                       "Card layout",
                     )}
-                >
-                  {#each FOOTAGE_CARD_TEMPLATES as option (option)}<option
-                      value={option}>{option}</option
-                    >{/each}
-                </select>
+                  options={FOOTAGE_CARD_TEMPLATES.map((option) => ({
+                    value: option,
+                    label: option,
+                  }))}
+                />
               </label>
               <label
                 >Look
-                <select
+                <PickMenu
+                  variant="field"
+                  label="Look"
                   value={card.theme}
-                  on:change={(e) =>
+                  onSelect={(v) =>
                     onChange(
                       updateCard(edit, cardId, {
-                        theme: text(e) as FootageCard["theme"],
+                        theme: v as FootageCard["theme"],
                       }),
                       "Card look",
                     )}
-                >
-                  {#each FOOTAGE_CARD_THEMES as option (option)}<option
-                      value={option}>{option}</option
-                    >{/each}
-                </select>
+                  options={FOOTAGE_CARD_THEMES.map((option) => ({
+                    value: option,
+                    label: option,
+                  }))}
+                />
               </label>
             </div>
             <label
@@ -1073,20 +1087,22 @@
                 >
                 <label
                   >Transition in
-                  <select
+                  <PickMenu
+                    variant="field"
+                    label="Transition in"
                     value={segment.transition}
-                    on:change={(e) =>
+                    onSelect={(v) =>
                       onChange(
                         updateSegment(edit, segment.id, {
-                          transition: text(e) as typeof segment.transition,
+                          transition: v as typeof segment.transition,
                         }),
                         "Transition",
                       )}
-                  >
-                    {#each FOOTAGE_TRANSITIONS as option (option)}<option
-                        value={option}>{option}</option
-                      >{/each}
-                  </select>
+                    options={FOOTAGE_TRANSITIONS.map((option) => ({
+                      value: option,
+                      label: option,
+                    }))}
+                  />
                 </label>
                 {#if segment.transition !== "cut"}
                   <label class="fx-check"
@@ -1151,20 +1167,22 @@
               >
               <label
                 >Transition in
-                <select
+                <PickMenu
+                  variant="field"
+                  label="Transition in"
                   value={segment.transition}
-                  on:change={(e) =>
+                  onSelect={(v) =>
                     onChange(
                       updateSegment(edit, segment.id, {
-                        transition: text(e) as typeof segment.transition,
+                        transition: v as typeof segment.transition,
                       }),
                       "Transition",
                     )}
-                >
-                  {#each FOOTAGE_TRANSITIONS as option (option)}<option
-                      value={option}>{option}</option
-                    >{/each}
-                </select>
+                  options={FOOTAGE_TRANSITIONS.map((option) => ({
+                    value: option,
+                    label: option,
+                  }))}
+                />
               </label>
               {#if segment.transition !== "cut"}
                 <label class="fx-check"
@@ -1183,12 +1201,14 @@
               {/if}
               <label
                 >Layout
-                <select
+                <PickMenu
+                  variant="field"
+                  label="Layout"
                   value={segment.layout === "split" && segment.overlay
                     ? segment.overlay.assetId
                     : ""}
-                  on:change={(e) => {
-                    const assetId = text(e);
+                  onSelect={(v) => {
+                    const assetId = v;
                     onChange(
                       updateSegment(
                         edit,
@@ -1209,14 +1229,16 @@
                       assetId ? "Split screen" : "Full frame",
                     );
                   }}
-                >
-                  <option value="">Full frame</option>
-                  {#each edit.clips.filter((item) => item.assetId !== segment.assetId) as other (other.assetId)}
-                    <option value={other.assetId}
-                      >Split · {other.name} on top</option
-                    >
-                  {/each}
-                </select>
+                  options={[
+                    { value: "", label: "Full frame" },
+                    ...edit.clips
+                      .filter((item) => item.assetId !== segment.assetId)
+                      .map((other) => ({
+                        value: other.assetId,
+                        label: `Split · ${other.name} on top`,
+                      })),
+                  ]}
+                />
               </label>
               {#if segment.layout === "split" && segment.overlay}
                 <label
@@ -1358,37 +1380,42 @@
             <div class="fx-grid2">
               <label
                 >Style
-                <select
+                <PickMenu
+                  variant="field"
+                  label="Style"
                   value={title.style}
-                  on:change={(e) =>
+                  onSelect={(v) =>
                     onChange(
                       updateTitle(edit, title.id, {
-                        style: text(e) as FootageTitleStyle,
+                        style: v as FootageTitleStyle,
                       }),
                       "Title style",
                     )}
-                >
-                  {#each FOOTAGE_TITLE_STYLES as option (option)}<option
-                      value={option}>{option}</option
-                    >{/each}
-                </select>
+                  options={FOOTAGE_TITLE_STYLES.map((option) => ({
+                    value: option,
+                    label: option,
+                  }))}
+                />
               </label>
               <label
                 >Position
-                <select
+                <PickMenu
+                  variant="field"
+                  label="Position"
                   value={title.position}
-                  on:change={(e) =>
+                  onSelect={(v) =>
                     onChange(
                       updateTitle(edit, title.id, {
-                        position: text(e) as typeof title.position,
+                        position: v as typeof title.position,
                       }),
                       "Title position",
                     )}
-                >
-                  <option value="top">top</option><option value="center"
-                    >center</option
-                  ><option value="bottom">bottom</option>
-                </select>
+                  options={[
+                    { value: "top", label: "top" },
+                    { value: "center", label: "center" },
+                    { value: "bottom", label: "bottom" },
+                  ]}
+                />
               </label>
               <label
                 >Start (s)<input
@@ -1771,43 +1798,49 @@
             >
             <label
               >Style
-              <select
+              <PickMenu
+                variant="field"
+                label="Style"
                 value={edit.captions.style}
-                on:change={(e) => pickStyle(text(e) as FootageCaptionStyle)}
-              >
-                <option value="clean">White</option>
-                <option value="pop">Accent</option>
-                <option value="box">Box</option>
-                <option value="outline">Bold outline</option>
-                <option value="glow">Glow</option>
-                <option value="highlight">Word highlight</option>
-                <option value="stack">Stacked (key words big)</option>
-                <option value="bold">Bold caps</option>
-                <option value="serif">Serif</option>
-                <option value="minimal">Minimal</option>
-              </select>
+                onSelect={(v) => pickStyle(v as FootageCaptionStyle)}
+                options={[
+                  { value: "clean", label: "White" },
+                  { value: "pop", label: "Accent" },
+                  { value: "box", label: "Box" },
+                  { value: "outline", label: "Bold outline" },
+                  { value: "glow", label: "Glow" },
+                  { value: "highlight", label: "Word highlight" },
+                  { value: "stack", label: "Stacked (key words big)" },
+                  { value: "bold", label: "Bold caps" },
+                  { value: "serif", label: "Serif" },
+                  { value: "minimal", label: "Minimal" },
+                ]}
+              />
             </label>
             <label
               >Animation
-              <select
+              <PickMenu
+                variant="field"
+                label="Animation"
                 value={edit.captions.animation ?? "none"}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setCaptions(
-                    { animation: text(e) as FootageCaptionAnimation },
+                    { animation: v as FootageCaptionAnimation },
                     "Caption animation",
                   )}
-              >
-                <option value="none">None</option>
-                <option value="fade">Fade up</option>
-                <option value="pop">Pop in</option>
-                <option value="words">Word by word</option>
-                <option value="blur">Blur in</option>
-                <option value="rise">Rise up</option>
-                <option value="typewriter">Typewriter</option>
-                <option value="slam">Slam</option>
-                <option value="karaoke">Karaoke</option>
-                <option value="bounce">Bounce</option>
-              </select>
+                options={[
+                  { value: "none", label: "None" },
+                  { value: "fade", label: "Fade up" },
+                  { value: "pop", label: "Pop in" },
+                  { value: "words", label: "Word by word" },
+                  { value: "blur", label: "Blur in" },
+                  { value: "rise", label: "Rise up" },
+                  { value: "typewriter", label: "Typewriter" },
+                  { value: "slam", label: "Slam" },
+                  { value: "karaoke", label: "Karaoke" },
+                  { value: "bounce", label: "Bounce" },
+                ]}
+              />
             </label>
             <label
               >Size {Math.round(captionSize(edit.captions.size) * 100)}%
@@ -1837,93 +1870,109 @@
             >
             <label
               >Position
-              <select
+              <PickMenu
+                variant="field"
+                label="Position"
                 value={edit.captions.position}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setCaptions(
-                    { position: text(e) as FootageCaptionPosition },
+                    { position: v as FootageCaptionPosition },
                     "Caption position",
                   )}
-              >
-                <option value="top">top</option>
-                <option value="center">center</option>
-                <option value="bottom">bottom</option>
-              </select>
+                options={[
+                  { value: "top", label: "top" },
+                  { value: "center", label: "center" },
+                  { value: "bottom", label: "bottom" },
+                ]}
+              />
             </label>
             <label
               >Font
-              <select
+              <PickMenu
+                variant="field"
+                label="Font"
                 value={captionDesign.font ?? ""}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setDesign(
                     {
-                      font: (text(e) || undefined) as CaptionDesign["font"],
+                      font: (v || undefined) as CaptionDesign["font"],
                     },
                     "Caption font",
                   )}
-              >
-                <option value="">Style's own</option>
-                {#each CAPTION_FONTS as font}
-                  <option value={font}>{font}</option>
-                {/each}
-              </select>
+                options={[
+                  { value: "", label: "Style's own" },
+                  ...CAPTION_FONTS.map((font) => ({
+                    value: font,
+                    label: font,
+                  })),
+                ]}
+              />
             </label>
             <label
               >Weight
-              <select
+              <PickMenu
+                variant="field"
+                label="Weight"
                 value={String(captionDesign.weight ?? "")}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setDesign(
-                    { weight: text(e) ? Number(text(e)) : undefined },
+                    { weight: v ? Number(v) : undefined },
                     "Caption weight",
                   )}
-              >
-                <option value="">Style's own</option>
-                <option value="300">Light</option>
-                <option value="400">Regular</option>
-                <option value="600">Semibold</option>
-                <option value="700">Bold</option>
-                <option value="900">Black</option>
-              </select>
+                options={[
+                  { value: "", label: "Style's own" },
+                  { value: "300", label: "Light" },
+                  { value: "400", label: "Regular" },
+                  { value: "600", label: "Semibold" },
+                  { value: "700", label: "Bold" },
+                  { value: "900", label: "Black" },
+                ]}
+              />
             </label>
             <label
               >Slant
-              <select
+              <PickMenu
+                variant="field"
+                label="Slant"
                 value={captionDesign.italic === undefined
                   ? ""
                   : captionDesign.italic
                     ? "italic"
                     : "upright"}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setDesign(
                     {
-                      italic: text(e) ? text(e) === "italic" : undefined,
+                      italic: v ? v === "italic" : undefined,
                     },
                     "Caption slant",
                   )}
-              >
-                <option value="">Style's own</option>
-                <option value="upright">Upright</option>
-                <option value="italic">Italic</option>
-              </select>
+                options={[
+                  { value: "", label: "Style's own" },
+                  { value: "upright", label: "Upright" },
+                  { value: "italic", label: "Italic" },
+                ]}
+              />
             </label>
             <label
               >Case
-              <select
+              <PickMenu
+                variant="field"
+                label="Case"
                 value={captionDesign.case ?? ""}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setDesign(
                     {
-                      case: (text(e) || undefined) as CaptionDesign["case"],
+                      case: (v || undefined) as CaptionDesign["case"],
                     },
                     "Caption case",
                   )}
-              >
-                <option value="">Style's own</option>
-                <option value="none">As said</option>
-                <option value="upper">ALL CAPS</option>
-                <option value="lower">lower case</option>
-              </select>
+                options={[
+                  { value: "", label: "Style's own" },
+                  { value: "none", label: "As said" },
+                  { value: "upper", label: "ALL CAPS" },
+                  { value: "lower", label: "lower case" },
+                ]}
+              />
             </label>
             <label
               >Outline {captionDesign.stroke ?? "style"}
@@ -1939,22 +1988,25 @@
             >
             <label
               >Shadow
-              <select
+              <PickMenu
+                variant="field"
+                label="Shadow"
                 value={captionDesign.shadow ?? ""}
-                on:change={(e) =>
+                onSelect={(v) =>
                   setDesign(
                     {
-                      shadow: (text(e) || undefined) as CaptionDesign["shadow"],
+                      shadow: (v || undefined) as CaptionDesign["shadow"],
                     },
                     "Caption shadow",
                   )}
-              >
-                <option value="">Style's own</option>
-                <option value="none">None</option>
-                <option value="soft">Soft</option>
-                <option value="hard">Hard</option>
-                <option value="glow">Glow</option>
-              </select>
+                options={[
+                  { value: "", label: "Style's own" },
+                  { value: "none", label: "None" },
+                  { value: "soft", label: "Soft" },
+                  { value: "hard", label: "Hard" },
+                  { value: "glow", label: "Glow" },
+                ]}
+              />
             </label>
             <label
               >Word being said<input
@@ -1972,9 +2024,7 @@
                   setDesign(
                     {
                       keywords: (e.currentTarget as HTMLInputElement).checked
-                        ? STACK_TONES.filter(
-                            (tone) => tone !== "#ffffff",
-                          ).slice(0, 4)
+                        ? captionPalette(edit.theme.accent)
                         : undefined,
                     },
                     "Caption key words",
@@ -2004,20 +2054,25 @@
             {/if}
             <label
               >Translate to
-              <select
+              <PickMenu
+                variant="field"
+                label="Translate to"
+                value=""
+                sticky={false}
                 disabled={translating || edit.captions.cues.length === 0}
-                on:change={(e) => {
-                  const value = text(e);
-                  (e.currentTarget as HTMLSelectElement).value = "";
+                onSelect={(v) => {
+                  const value = v;
                   if (value) void translateAll(value);
                 }}
-              >
-                <option value=""
-                  >{translating ? "Translating…" : "Choose…"}</option
-                ><option value="km">Khmer</option><option value="en"
-                  >English</option
-                >
-              </select>
+                options={[
+                  {
+                    value: "",
+                    label: translating ? "Translating…" : "Choose…",
+                  },
+                  { value: "km", label: "Khmer" },
+                  { value: "en", label: "English" },
+                ]}
+              />
             </label>
           </div>
           {#if edit.captions.cues.length === 0}

@@ -334,7 +334,7 @@ const PENDING_CARD = `<div class="fx-pending" data-motify-pending><span class="f
 
 export const FOOTAGE_CSS = `
 .fx { position: absolute; inset: 0; overflow: hidden; background: #000; font-family: var(--fx-font), "Kantumruy Pro", "Inter", sans-serif; --fx-unit: calc(var(--fx-short) / 1080); }
-.fx-shot { position: absolute; inset: 0; overflow: hidden; visibility: hidden; opacity: 0; will-change: transform, filter; }
+.fx-shot { position: absolute; inset: 0; overflow: hidden; visibility: hidden; opacity: 0; }
 .fx-shot video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 45%; }
 .fx-filmshot { background: #000; }
 .fx-card-film { position: absolute; inset: 0; }
@@ -407,12 +407,14 @@ export const FOOTAGE_CSS = `
 .fx-captions--serif .fx-line { line-height: 1.25; }
 .fx-captions--serif .fx-line [data-on="1"] { font-style: italic; }
 .fx-captions--minimal { --fx-cap-font: "Inter Variable", "Inter", "Kantumruy Pro", sans-serif; --fx-cap-size: 40px; --fx-cap-weight: 400; --fx-cap-case: lowercase; --fx-cap-spacing: -.01em; --fx-cap-shadow: 0 calc(1px * var(--fx-cap)) calc(10px * var(--fx-cap)) rgba(0,0,0,.6); }
-.fx-captions--stack { --fx-cap-font: "Inter Variable", "Inter", "Kantumruy Pro", sans-serif; --fx-cap-size: 150px; --fx-cap-weight: 900; --fx-cap-italic: italic; --fx-cap-spacing: -.055em; --fx-cap-shadow: 0 calc(4px * var(--fx-cap)) calc(22px * var(--fx-cap)) rgba(0,0,0,.4); }
+.fx-captions--stack { --fx-cap-font: "Inter Variable", "Inter", "Kantumruy Pro", sans-serif; --fx-cap-size: 116px; --fx-cap-weight: 900; --fx-cap-italic: italic; --fx-cap-spacing: -.055em; --fx-cap-shadow: 0 calc(4px * var(--fx-cap)) calc(22px * var(--fx-cap)) rgba(0,0,0,.4); }
 .fx-captions--stack .fx-cue { left: calc(70px * var(--fx-unit)); right: calc(70px * var(--fx-unit)); }
-.fx-captions--stack .fx-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: calc(12px * var(--fx-cap)); row-gap: 0; line-height: .86; font-size: calc(46px * var(--fx-cap)); }
-.fx-captions--stack .fx-line .fx-small { font-family: "Fraunces Variable", "Fraunces", "Kantumruy Pro", serif; font-weight: 400; font-style: normal; letter-spacing: 0; font-size: calc(46px * var(--fx-cap)); line-height: 1.05; }
-.fx-captions--stack .fx-line .fx-key { font-size: calc(min(var(--fx-cap-size), 1700px / var(--fx-len, 1)) * var(--fx-cap)); padding-right: .06em; }
-.fx-cue[data-km] .fx-line .fx-key { font-size: calc(min(var(--fx-cap-size) * .7, 1100px / var(--fx-len, 1)) * var(--fx-cap)); line-height: 1.3; }
+.fx-captions--stack .fx-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: calc(14px * var(--fx-cap)); row-gap: calc(4px * var(--fx-cap)); line-height: .92; font-size: calc(50px * var(--fx-cap)); }
+.fx-captions--stack .fx-line .fx-small { font-family: "Fraunces Variable", "Fraunces", "Kantumruy Pro", serif; font-weight: 450; font-style: italic; letter-spacing: -.005em; font-size: calc(52px * var(--fx-cap)); line-height: 1.1; color: var(--fx-caption-color, #fff); text-shadow: 0 calc(2px * var(--fx-cap)) calc(10px * var(--fx-cap)) rgba(0,0,0,.75), 0 0 calc(2px * var(--fx-cap)) rgba(0,0,0,.5); }
+.fx-captions--stack .fx-line .fx-key { font-size: calc(clamp(78px, 1250px / var(--fx-len, 1), var(--fx-cap-size)) * var(--fx-cap)); padding-right: .06em; }
+.fx-captions--stack .fx-line .fx-stress { text-shadow: 0 0 calc(26px * var(--fx-cap)) color-mix(in srgb, var(--fx-key) 45%, transparent), var(--fx-cap-shadow); }
+.fx-cue[data-km] .fx-line .fx-key { font-size: calc(clamp(60px, 900px / var(--fx-len, 1), var(--fx-cap-size) * .7) * var(--fx-cap)); line-height: 1.3; }
+.fx-cue[data-km] .fx-line .fx-small { font-style: normal; }
 .fx-captions--stack .fx-alt { font-size: calc(40px * var(--fx-cap)); font-style: normal; font-weight: 600; letter-spacing: 0; }
 .fx-break { flex-basis: 100%; height: 0; }
 .fx-captions--stack .fx-space { display: none; }
@@ -529,7 +531,7 @@ export function footageFiles(
     end: number,
     main: boolean,
   ) =>
-    `<video${main ? ' class="fx-main"' : ""} data-motify-video src="${footageToken(assetId, "video.mp4")}" data-start="${n(start)}" data-trim="${n(trim)}" data-end="${n(end)}" muted playsinline preload="auto"></video>`;
+    `<video${main ? ' class="fx-main"' : ""} data-motify-video src="${footageToken(assetId, "video.mp4")}" data-start="${n(start)}" data-trim="${n(trim)}" data-end="${n(end)}" muted playsinline preload="metadata"></video>`;
   const shots = placeSegments(edit)
     .map(({ segment, start, end }) => {
       const id = escapeHtml(segment.id);
@@ -595,7 +597,7 @@ export function footageFiles(
         html: `<div class="fx-cut-shot fx-pic${top}${boxed}" id="fx-cut-${index}"><img class="fx-pic-fill" src="${src}" alt=""><img class="fx-pic-main" src="${src}" alt=""></div>`,
       };
     }
-    const video = `data-motify-video src="${footageToken(cutaway.assetId, "video.mp4")}" data-start="${n(placed.start)}" data-trim="${n(placed.trim)}" data-end="${n(placed.end)}" muted playsinline preload="auto"`;
+    const video = `data-motify-video src="${footageToken(cutaway.assetId, "video.mp4")}" data-start="${n(placed.start)}" data-trim="${n(placed.trim)}" data-end="${n(placed.end)}" muted playsinline preload="metadata"`;
     // In the top half or a box the clip sits in a frame of its own.
     if (top || boxed)
       return {

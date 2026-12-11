@@ -1,8 +1,10 @@
 import {
   CAPTION_ARRIVALS,
   FORMAT_SIZE,
-  STACK_TONES,
+  captionAccent,
   captionKeywords,
+  captionStress,
+  emphasisSet,
   chartGeometry,
   chartRises,
   cleanCaptionDesign,
@@ -150,7 +152,9 @@ export function footageTimeline(
     // A slide pushes this shot out while the next one comes in, so it stays up until then.
     const next = placed[index + 1];
     const pushedOut =
-      next && next.segment.transition === "slide"
+      next &&
+      (next.segment.transition === "slide" ||
+        next.segment.transition === "swipe")
         ? Math.min(0.4, (next.end - next.start) / 2)
         : 0;
     timeline.set(shot, { autoAlpha: 1 }, start);
@@ -309,6 +313,37 @@ export function footageTimeline(
           start,
         );
         break;
+      case "swipe": {
+        // The next shot pushes the last one up and away, both smeared by the
+        // speed, then settles: the vertical move short-form video is cut with.
+        const swipe = Math.min(0.32, (end - start) / 2);
+        if (outgoing)
+          timeline.fromTo(
+            outgoing,
+            { yPercent: 0, filter: "blur(0px)" },
+            {
+              yPercent: -100,
+              filter: "blur(10px)",
+              duration: swipe,
+              ease: "power4.inOut",
+              immediateRender: false,
+            },
+            start,
+          );
+        timeline.fromTo(
+          shot,
+          { yPercent: 100, filter: "blur(10px)" },
+          {
+            yPercent: 0,
+            filter: "blur(0px)",
+            duration: swipe,
+            ease: "power4.inOut",
+            immediateRender: false,
+          },
+          start,
+        );
+        break;
+      }
       case "flash":
         if (flash)
           timeline.fromTo(
@@ -421,7 +456,22 @@ export function footageTimeline(
         },
         end - pop,
       );
-    } else if (placed.cutaway.kind === "image" && !frame.top)
+    } else if (placed.cutaway.kind === "clip" && !frame.top)
+      // Full-frame B-roll punches in: it lands a little close and soft and
+      // snaps into focus, so the cut to it reads as a beat, not a glitch.
+      timeline.fromTo(
+        layer,
+        { scale: 1.08, filter: "blur(6px)" },
+        {
+          scale: 1,
+          filter: "blur(0px)",
+          duration: Math.min(0.24, (end - start) / 4),
+          ease: "expo.out",
+          immediateRender: false,
+        },
+        start,
+      );
+    else if (placed.cutaway.kind === "image" && !frame.top)
       timeline.fromTo(
         layer,
         { autoAlpha: 0 },
@@ -476,7 +526,12 @@ function animateCaptions(
   const style = edit.captions.style;
   const design = cleanCaptionDesign(edit.captions.design);
   const stack = style === "stack";
-  const tones = design?.keywords ?? (stack ? STACK_TONES : []);
+  // The person's own key-word colours cycle; otherwise a stacked line's key
+  // words stay the caption colour and only the word it lands on wears the
+  // video's accent, so every video's captions take their colour from it.
+  const tones = design?.keywords ?? [];
+  const accent = captionAccent(edit.theme.accent);
+  const stressed = emphasisSet(edit.captions.emphasis);
   const lightsWords =
     animation === "karaoke" || animation === "bounce" || style === "highlight";
   const arrives = CAPTION_ARRIVALS.includes(animation);
@@ -527,8 +582,17 @@ function animateCaptions(
     const texts = pieces.map((piece) => piece.textContent ?? "");
     const keys =
       stack || tones.length > 0
-        ? captionKeywords(texts)
+        ? captionKeywords(texts, stressed)
         : pieces.map(() => false);
+    const stress = stack ? captionStress(texts, keys, stressed) : -1;
+    // Every key word in a line shares one size, set by its longest, so the
+    // rows of a stacked line read as one block instead of a giant and a dwarf.
+    const longest = Math.max(
+      5,
+      ...texts
+        .filter((_, at) => keys[at])
+        .map((text) => Array.from(text.trim()).length),
+    );
     if (stack || tones.length > 0)
       pieces.forEach((piece, at) => {
         if (!keys[at]) {
@@ -536,14 +600,15 @@ function animateCaptions(
           return;
         }
         piece.classList.add("fx-key");
-        piece.style.setProperty(
-          "--fx-key",
-          tones[keyCount % tones.length] ?? "inherit",
-        );
-        piece.style.setProperty(
-          "--fx-len",
-          String(Math.max(4, Array.from(texts[at]!.trim()).length)),
-        );
+        const tone =
+          tones.length > 0
+            ? tones[keyCount % tones.length]
+            : at === stress
+              ? accent
+              : undefined;
+        if (tone) piece.style.setProperty("--fx-key", tone);
+        if (at === stress) piece.classList.add("fx-stress");
+        piece.style.setProperty("--fx-len", String(longest));
         keyCount += 1;
       });
     if (stack)

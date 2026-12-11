@@ -4,7 +4,40 @@ export type OnboardingFormat = "16:9" | "9:16" | "1:1" | "4:5";
 
 /** What they do, so the plan offer can speak to them. */
 export type OnboardingRole =
-  "marketer" | "editor" | "owner" | "creator" | "casual" | "other";
+  | "founder"
+  | "marketer"
+  | "creator"
+  | "product"
+  | "engineer"
+  | "designer"
+  | "student"
+  | "editor"
+  | "owner"
+  | "casual"
+  | "other";
+
+/** Where they heard about Motify. */
+export type OnboardingSource =
+  | "social"
+  | "tiktok"
+  | "telegram"
+  | "community"
+  | "ai-tools"
+  | "friend"
+  | "google"
+  | "other";
+
+/** The video they came to make; the editor's home opens on it. */
+export type OnboardingVideoType =
+  | "talking-head"
+  | "explainer"
+  | "product-demo"
+  | "launch"
+  | "vlog"
+  | "montage"
+  | "podcast"
+  | "ad"
+  | "other";
 
 /** What the first video is. */
 export type OnboardingGoal = "launch" | "showcase" | "feature" | "animation";
@@ -19,6 +52,8 @@ export interface OnboardingProfile {
   /** The kinds of video they usually make (up to three). */
   interests?: string[];
   role?: OnboardingRole;
+  source?: OnboardingSource;
+  videoType?: OnboardingVideoType;
   goal?: OnboardingGoal;
   monthlyVideos?: OnboardingMonthlyVideos;
   /** Whether they liked the first video. */
