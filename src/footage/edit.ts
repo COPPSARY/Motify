@@ -13,8 +13,12 @@
  */
 
 export type FootageFormat = "9:16" | "16:9" | "1:1";
+/**
+ * How a shot arrives. swipe: the next shot pushes the last one up and away
+ * with a motion blur, the vertical move short-form video is cut with.
+ */
 export type FootageTransition =
-  "cut" | "slide" | "blur" | "zoom" | "whip" | "flash";
+  "cut" | "slide" | "blur" | "zoom" | "whip" | "flash" | "swipe";
 /** "split": another clip fills the top half (left in 16:9) while this one plays below. */
 export type FootageLayout = "full" | "split";
 /**
@@ -174,19 +178,91 @@ export function cleanCaptionDesign(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The stack style's key words when no colours are given: white, then a colour, in turn. */
-export const STACK_TONES: readonly string[] = [
-  "#ffffff",
-  "#ff2d9b",
-  "#ffffff",
-  "#ffd60a",
-  "#ffffff",
-  "#b9b4ff",
-  "#ffffff",
-  "#5ef0a6",
-  "#ffffff",
-  "#ffb27a",
-];
+/** The accent a new edit starts with; one still wearing it has no colour of its own. */
+export const DEFAULT_ACCENT = "#FFD400";
+
+function hexRgb(color: string): [number, number, number] | null {
+  const hex = color.trim().toLowerCase();
+  const full = /^#[0-9a-f]{3}$/.test(hex)
+    ? `#${[...hex.slice(1)].map((c) => c + c).join("")}`
+    : hex;
+  if (!/^#[0-9a-f]{6}/.test(full)) return null;
+  return [1, 3, 5].map((at) => Number.parseInt(full.slice(at, at + 2), 16)) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+const toHex = (rgb: readonly number[]) =>
+  `#${rgb
+    .map((v) =>
+      Math.round(Math.min(255, Math.max(0, v)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+
+/**
+ * The video's accent as caption key words wear it: bright enough to read over
+ * footage (a dark brand colour is lifted toward white), so a navy brand still
+ * gets a legible blue. Anything unreadable falls back to the default.
+ */
+export function captionAccent(accent: string | undefined): string {
+  const rgb = hexRgb(accent ?? "") ?? hexRgb(DEFAULT_ACCENT)!;
+  const luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  if (luminance >= 0.45) return toHex(rgb);
+  // Mix toward white until it reads as a light tint of the same hue.
+  const mix = Math.min(0.75, (0.45 - luminance) / (1 - luminance) + 0.12);
+  return toHex(rgb.map((v) => v + (255 - v) * mix));
+}
+
+/**
+ * Key-word colours for the caption design panel's "Colour key words": the
+ * video's accent first, then two companions turned around the colour wheel,
+ * so a video's captions always come from its own colour, not a stock list.
+ */
+export function captionPalette(accent: string | undefined): string[] {
+  const base = captionAccent(accent);
+  const [r, g, b] = hexRgb(base)!.map((v) => v / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0)
+    h =
+      max === r
+        ? ((g - b) / d) % 6
+        : max === g
+          ? (b - r) / d + 2
+          : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  const hsl = (hue: number) => {
+    const c = (1 - Math.abs(2 * l - 1)) * Math.max(s, 0.6);
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = l - c / 2;
+    const [rr, gg, bb] =
+      hue < 60
+        ? [c, x, 0]
+        : hue < 120
+          ? [x, c, 0]
+          : hue < 180
+            ? [0, c, x]
+            : hue < 240
+              ? [0, x, c]
+              : hue < 300
+                ? [x, 0, c]
+                : [c, 0, x];
+    return toHex([(rr + m) * 255, (gg + m) * 255, (bb + m) * 255]);
+  };
+  return [base, hsl((h + 40) % 360), hsl((h + 320) % 360)];
+}
 
 const SMALL_WORDS = new Set(
   (
@@ -204,17 +280,39 @@ const KHMER_SMALL = new Set(
 );
 const KHMER_LETTER = /[\u1780-\u17FF\u19E0-\u19FF]/;
 
-/**
- * Which word pieces carry a caption: its longest words that are not small
- * words, about one in three and at most three, never none.
- */
-export function captionKeywords(pieces: readonly string[]): boolean[] {
-  const bare = pieces.map((piece) =>
-    piece
-      .toLowerCase()
-      .replace(/[\p{P}\p{S}]/gu, "")
-      .trim(),
+const bareWord = (piece: string) =>
+  piece
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]/gu, "")
+    .trim();
+
+/** The AI's stressed words as the lookup a caption checks its words against. */
+export function emphasisSet(
+  emphasis: readonly string[] | undefined,
+): ReadonlySet<string> {
+  return new Set((emphasis ?? []).map(bareWord).filter(Boolean));
+}
+
+/** How much a word carries a line: stressed by the AI, then a number, then its length. */
+function weight(word: string, emphasis: ReadonlySet<string>): number {
+  return (
+    (emphasis.has(word) ? 1000 : 0) +
+    (/\d/.test(word) ? 100 : 0) +
+    Array.from(word).length
   );
+}
+
+/**
+ * Which word pieces carry a caption: the words the AI stressed, then numbers,
+ * then the longest words that are not small words; about one in three and at
+ * most two, never none. Two key words a line keeps stacked captions even:
+ * three huge words in one line was what made some lines tower over others.
+ */
+export function captionKeywords(
+  pieces: readonly string[],
+  emphasis: ReadonlySet<string> = new Set(),
+): boolean[] {
+  const bare = pieces.map(bareWord);
   const listed = bare.map((word, index) => ({ word, index }));
   const candidates = listed.filter(
     ({ word }) =>
@@ -225,17 +323,47 @@ export function captionKeywords(pieces: readonly string[]): boolean[] {
         ? word.length >= 2
         : word.length >= 3 || /\d/.test(word)),
   );
-  const limit = Math.max(1, Math.min(3, Math.round(pieces.length / 3)));
+  const limit = Math.max(1, Math.min(2, Math.round(pieces.length / 3)));
   const chosen = new Set(
     (candidates.length > 0
       ? candidates
       : listed.filter(({ word }) => word.length > 0)
     )
-      .sort((a, b) => b.word.length - a.word.length || a.index - b.index)
+      .sort(
+        (a, b) =>
+          weight(b.word, emphasis) - weight(a.word, emphasis) ||
+          a.index - b.index,
+      )
       .slice(0, limit)
       .map(({ index }) => index),
   );
   return pieces.map((_, index) => chosen.has(index));
+}
+
+/**
+ * The one key word a caption line lands on, which wears the accent: a word
+ * the AI stressed or a number. A line with neither has none, so the accent
+ * stays rare and means something; -1 for none. Captions cut before the AI
+ * stressed words have no stress list, so their heaviest key word stands in.
+ */
+export function captionStress(
+  pieces: readonly string[],
+  keys: readonly boolean[],
+  emphasis: ReadonlySet<string> = new Set(),
+): number {
+  let best = -1;
+  let bestWeight = 0;
+  pieces.forEach((piece, index) => {
+    if (!keys[index]) return;
+    const word = bareWord(piece);
+    if (emphasis.size > 0 && !emphasis.has(word) && !/\d/.test(word)) return;
+    const score = weight(word, emphasis);
+    if (score > bestWeight) {
+      best = index;
+      bestWeight = score;
+    }
+  });
+  return best;
 }
 
 /**
@@ -288,6 +416,7 @@ export const FOOTAGE_TRANSITIONS: readonly FootageTransition[] = [
   "whip",
   "flash",
   "slide",
+  "swipe",
 ];
 export const FOOTAGE_TITLE_STYLES: readonly FootageTitleStyle[] = [
   "headline",
@@ -861,6 +990,11 @@ export interface FootageEdit {
     animation?: FootageCaptionAnimation;
     /** A look of the person's own over the style's; see CaptionDesign. */
     design?: CaptionDesign;
+    /**
+     * The words the AI singled out as carrying the message (numbers, names,
+     * the word a line turns on): key words and the accent land on these first.
+     */
+    emphasis?: string[];
     language: string;
     cues: CaptionCue[];
   };
@@ -1240,7 +1374,7 @@ export function emptyEdit(format: FootageFormat = "9:16"): FootageEdit {
     version: 1,
     format,
     fps: 30,
-    theme: { accent: "#FFD400", ink: "#111111", font: "Kantumruy Pro" },
+    theme: { accent: DEFAULT_ACCENT, ink: "#111111", font: "Kantumruy Pro" },
     clips: [],
     segments: [],
     captions: {

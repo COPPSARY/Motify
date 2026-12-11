@@ -65,6 +65,11 @@
   export let onPick: (tool: GuidedTool) => void = () => undefined;
   /** Opens the full Prompt Templates page; without it the link is not shown. */
   export let onExplore: (() => void) | null = null;
+  /**
+   * Whether the list of tools shows while no form is open. The app turns it
+   * off: the AI Video Editor leads, and a tool opens only when asked for.
+   */
+  export let tools = true;
   /** The longest film the plan allows, in seconds; null for no limit. Longer lengths are locked. */
   export let maxSeconds: number | null = null;
   /** Opens pricing, from a locked length. */
@@ -1008,7 +1013,7 @@
       {/if}
     </div>
   </section>
-{:else}
+{:else if tools}
   <section class="gs-start" aria-labelledby="gs-start-title">
     <header class="gs-start-head">
       <h2 id="gs-start-title">{$t.guided.startTitle}</h2>

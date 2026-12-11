@@ -82,10 +82,15 @@ function endOf(video: HTMLVideoElement): number {
  */
 function nearPlayhead(video: HTMLVideoElement, time: number): boolean {
   const start = seconds(video.dataset["start"]);
-  return time >= start - 1.5 && time <= endOf(video) + 0.05;
+  return time >= start - 3 && time <= endOf(video) + 0.05;
 }
 
-/** Sound is the soundtrack's job; a clip only ever shows pictures. */
+/**
+ * Sound is the soundtrack's job; a clip only ever shows pictures. A clip
+ * starts by loading its metadata alone: a talking-head cut is dozens of
+ * segments of one file, and buffering all of them at once is what made long
+ * edits stutter. `warm` buffers the ones the playhead is coming up to.
+ */
 function prepare(video: HTMLVideoElement): void {
   if (video.dataset["motifyPrepared"] === "") return;
   video.dataset["motifyPrepared"] = "";
@@ -94,20 +99,45 @@ function prepare(video: HTMLVideoElement): void {
   video.autoplay = false;
   video.controls = false;
   video.playsInline = true;
-  video.preload = "auto";
+  video.preload = "metadata";
   video.pause();
 }
 
+/** A clip the playhead is about to reach buffers in full. */
+function warm(video: HTMLVideoElement): void {
+  if (video.preload !== "auto") video.preload = "auto";
+}
+
+/** How long the list of a film's clips is trusted before it is read again. */
+const VIDEO_LIST_MS = 500;
+
 export class VideoSync {
+  private videos: HTMLVideoElement[] = [];
+  private listedAt = Number.NEGATIVE_INFINITY;
+
   constructor(private readonly root: ParentNode) {}
 
+  /** The film's clips, read again at most twice a second rather than on every frame. */
+  private list(): HTMLVideoElement[] {
+    const now = performance.now();
+    if (
+      now - this.listedAt > VIDEO_LIST_MS ||
+      this.videos.some((video) => !video.isConnected)
+    ) {
+      this.videos = filmVideos(this.root);
+      this.listedAt = now;
+    }
+    return this.videos;
+  }
+
   sync({ time, playing }: VideoSyncSnapshot): void {
-    for (const video of filmVideos(this.root)) {
+    for (const video of this.list()) {
       prepare(video);
       if (!nearPlayhead(video, time)) {
         if (!video.paused) video.pause();
         continue;
       }
+      warm(video);
       const clip = clipOf(video);
       const target = clipTime(clip, time);
       const running =
@@ -132,6 +162,7 @@ export class VideoSync {
 
   dispose(): void {
     for (const video of filmVideos(this.root)) video.pause();
+    this.videos = [];
   }
 }
 
@@ -190,6 +221,7 @@ export async function seekVideosExactly(
     // Each export frame waits for its clips to decode: only those on screen.
     videos.map(async (video) => {
       prepare(video);
+      warm(video);
       if (!video.paused) video.pause();
       if (video.readyState < HTMLMediaElement.HAVE_METADATA)
         await settled(video);

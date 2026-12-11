@@ -1,5 +1,6 @@
 <script lang="ts">
   import PromptEnhanceButton from "../ui/prompt-assist/PromptEnhanceButton.svelte";
+  import PickMenu from "../ui/cloud/PickMenu.svelte";
   import { tick } from "svelte";
   import { uploadAsset } from "../api/assets";
   import {
@@ -260,13 +261,18 @@
           placeholder="A Khmer promotional video for my new coffee menu: the best drinks, the price, and how to order."
         ></textarea>
         <div class="fx-recut__row">
-          <select bind:value={captionLanguage} aria-label="Subtitles">
-            <option value="km">Khmer subtitles</option>
-            <option value="km+en">Khmer + English</option>
-            <option value="en">English subtitles</option>
-            <option value="auto">As spoken</option>
-            <option value="none">No subtitles</option>
-          </select>
+          <PickMenu
+            variant="field"
+            label="Subtitles"
+            bind:value={captionLanguage}
+            options={[
+              { value: "km", label: "Khmer subtitles" },
+              { value: "km+en", label: "Khmer + English" },
+              { value: "en", label: "English subtitles" },
+              { value: "auto", label: "As spoken" },
+              { value: "none", label: "No subtitles" },
+            ]}
+          />
         </div>
         <div class="pa-submit-row">
           <PromptEnhanceButton

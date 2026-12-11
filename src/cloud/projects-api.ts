@@ -50,6 +50,8 @@ export interface WorkspaceEntitlements {
   maxFilmSeconds?: number | null;
   /** Kiri TTS voice-over (film narration, footage voice-overs): Starter and Pro. Absent on older API nodes. */
   voiceOver?: boolean;
+  /** The largest video the account can upload, in bytes: 50 MB free, 500 MB on Starter and Pro. Absent on older API nodes. */
+  maxVideoBytes?: number;
 }
 
 export interface WorkspaceSubscription {
