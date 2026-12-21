@@ -963,7 +963,6 @@
 .code-editor-scope .me-template-card:hover .me-template-thumb {
   border-color: var(--sl-border-strong);
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4);
-  transform: translateY(-2px);
 }
 
 .code-editor-scope .me-template-card:focus-visible {

@@ -59,7 +59,7 @@ describe("WelcomeFlow", () => {
     expect(withText("Back")).toBeUndefined();
   });
 
-  it("walks the three questions and hands back the answers", async () => {
+  it("walks the four questions and hands back the answers", async () => {
     await open();
     await click(withText("TikTok"));
     await click(withText("Continue"));
@@ -69,13 +69,18 @@ describe("WelcomeFlow", () => {
     expect(document.body.textContent).toContain("What should we make today?");
     // The last question greets them by first name.
     expect(document.body.textContent).toContain("It all comes together, Prom");
-    expect(withText("Get started").disabled).toBe(true);
     await click(withText("Talking-head"));
+    await click(withText("Continue"));
+    // Last, how to start: nobody is pushed into writing a prompt.
+    expect(document.body.textContent).toContain("How do you want to start?");
+    expect(withText("Get started").disabled).toBe(true);
+    await click(withText("Open an empty editor"));
     await click(withText("Get started"));
     expect(onDone).toHaveBeenCalledWith({
       source: "tiktok",
       role: "founder",
       videoType: "talking-head",
+      start: "empty",
     });
   });
 
@@ -111,7 +116,12 @@ describe("WelcomeFlow", () => {
 describe("welcomeProfile", () => {
   it("saves what they answered and leaves out what they did not", () => {
     expect(
-      welcomeProfile({ source: null, role: "creator", videoType: "vlog" }),
+      welcomeProfile({
+        source: null,
+        role: "creator",
+        videoType: "vlog",
+        start: "footage",
+      }),
     ).toEqual({ role: "creator", videoType: "vlog" });
   });
 });

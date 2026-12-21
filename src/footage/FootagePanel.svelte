@@ -20,6 +20,7 @@
   import { importStock, searchStock, type StockItem } from "../api/stock";
   import {
     VIDEO_ACCEPT,
+    VIDEO_MAX_BYTES,
     isVideoFile,
     uploadAsset,
     withVideoType,
@@ -38,6 +39,7 @@
     addPicture,
     addTitle,
     appendClip,
+    withTranscriptCaptions,
     clipOf,
     cleanBox,
     cutawayMaxLength,
@@ -77,6 +79,9 @@
 
   export let edit: FootageEdit;
   export let workspaceId: string;
+  /** The largest video this account can upload (50 MB on Free); the server enforces it too. */
+  export let maxVideoBytes: number = VIDEO_MAX_BYTES;
+  $: maxMb = Math.round(maxVideoBytes / 1_000_000);
   /** The project stock footage is brought into. */
   export let projectId = "";
   /** Asks Motify's generator to make (or remake) a card. */
@@ -162,6 +167,16 @@
   $: cue = edit.captions.cues.find((item) => item.id === selectedId);
   $: total = editDuration(edit);
   $: watchClips(edit.clips.map((clip) => clip.assetId));
+  // What each clip says, for free captions.
+  $: spoken = Object.fromEntries(
+    edit.clips.map((clip) => [
+      clip.assetId,
+      $clipStatuses[clip.assetId]?.transcript,
+    ]),
+  );
+  $: spokenWords = Object.values(spoken).some(
+    (words) => (words?.words.length ?? 0) > 0,
+  );
   $: readyCount = edit.clips.filter(
     (clip) => $clipStatuses[clip.assetId]?.status === "ready",
   ).length;
@@ -169,6 +184,15 @@
   // ---- clips ------------------------------------------------------------------------------
 
   // ---- cards ----------------------------------------------------------------------------
+
+  /** Text over the video, each tile drawn in the look it adds. */
+  const TEXT_PRESETS = [
+    { style: "headline", label: "Headline", sample: "Aa" },
+    { style: "kinetic", label: "Big statement", sample: "WOW" },
+    { style: "badge", label: "Price badge", sample: "$9" },
+    { style: "lower-third", label: "Name / place", sample: "Dara" },
+    { style: "cta", label: "Call to action", sample: "Order" },
+  ] as const;
 
   const CARD_PRESETS: Array<{ label: string; card: FootageCard }> = [
     {
@@ -363,13 +387,32 @@
     if (next !== edit) onChange(next, "");
   }
 
-  async function addFiles(files: FileList | null): Promise<void> {
+  /** Adds dropped or picked videos and pictures; the editor's stage and window drops use it too. */
+  export async function addFiles(
+    files: FileList | File[] | null,
+  ): Promise<void> {
+    tab = "clips";
     const all = Array.from(files ?? []);
-    const videos = all.filter(isVideoFile);
+    const allVideos = all.filter(isVideoFile);
+    // Too big for this plan: say so now, not after a long upload that fails.
+    const tooBig = allVideos.filter((file) => file.size > maxVideoBytes);
+    const videos = allVideos.filter((file) => file.size <= maxVideoBytes);
+    if (tooBig.length > 0) {
+      const names =
+        tooBig.length === 1
+          ? (tooBig[0]?.name ?? "A video")
+          : `${tooBig.length} videos`;
+      onNotice(
+        maxVideoBytes < VIDEO_MAX_BYTES
+          ? `${names}: over ${maxMb} MB. Free videos are up to ${maxMb} MB; Starter takes up to 500 MB.`
+          : `${names}: over ${maxMb} MB, the most one video can be.`,
+      );
+    }
     const images = all.filter((file) =>
       /^image\/(png|jpeg|webp|gif)$/.test(file.type),
     );
     if (videos.length === 0 && images.length === 0) {
+      if (tooBig.length > 0) return;
       onNotice(
         "Choose .mp4, .mov or .webm videos, or .png, .jpg or .webp pictures.",
       );
@@ -381,8 +424,10 @@
       return;
     }
     let next = edit;
+    // Uploads finish in any order; they go on the timeline in the order they were picked.
+    const placed: Array<string | null> = videos.map(() => null);
     await Promise.all(
-      videos.map(async (raw) => {
+      videos.map(async (raw, index) => {
         const file = withVideoType(raw);
         const entry = { name: file.name, progress: 0 };
         uploads = [...uploads, entry];
@@ -399,6 +444,7 @@
             ...meta,
             hasAudio: true,
           });
+          placed[index] = assetId;
           uploads = uploads.filter((item) => item !== entry);
         } catch (error) {
           entry.progress = 0;
@@ -408,7 +454,10 @@
         }
       }),
     );
-    if (next !== edit) onChange(next, "Add clips");
+    // A clip someone adds by hand is one they want in the video: it goes on the end of the timeline.
+    for (const assetId of placed) if (assetId) next = appendClip(next, assetId);
+    if (next !== edit)
+      onChange(next, placed.length > 1 ? "Add clips" : "Add clip");
     if (fileInput) fileInput.value = "";
   }
 
@@ -1499,7 +1548,7 @@
           type="button"
           class="fx-upload-btn"
           class:fx-over={dragOver}
-          title=".mp4, .mov or .webm, up to 500 MB each"
+          title={`.mp4, .mov or .webm, up to ${maxMb} MB each`}
           on:click={() => fileInput.click()}
           on:dragover|preventDefault={() => (dragOver = true)}
           on:dragleave={() => (dragOver = false)}
@@ -1508,6 +1557,12 @@
             void addFiles(e.dataTransfer?.files ?? null);
           }}><Upload size={15} /> Upload videos or pictures</button
         >
+        <p class="fx-upload-limit">
+          MP4, MOV or WebM · up to {maxMb} MB each{maxVideoBytes <
+          VIDEO_MAX_BYTES
+            ? " on Free"
+            : ""}
+        </p>
         <input
           bind:this={fileInput}
           type="file"
@@ -1708,80 +1763,27 @@
             <li class="fx-empty-bin">
               <Film size={22} />
               <strong>No clips yet</strong>
-              <small>Upload your raw footage to start.</small>
+              <small
+                >Upload your raw footage to start, up to {maxMb} MB a clip.</small
+              >
             </li>
           {/each}
         </ul>
       {:else if tab === "text"}
         <section class="fx-card">
           <header>
-            <strong><Clapperboard size={14} /> Motion cards</strong>
-          </header>
-          <p class="fx-hint">
-            Full-screen animated cards between your shots: a name, a price, a
-            list, the ending. Added after the clip at the playhead.
-          </p>
-          <div class="fx-chips">
-            {#each CARD_PRESETS as preset (preset.label)}
-              <button type="button" on:click={() => newCard(preset.card)}
-                ><Plus size={11} /> {preset.label}</button
-              >
-            {/each}
-          </div>
-        </section>
-        <section class="fx-card">
-          <header>
-            <strong><Type size={14} /> Text over the video</strong>
-          </header>
-          <p class="fx-hint">
-            Captions already show what is said. Add text on top only when you
-            need it.
-          </p>
-          <div class="fx-chips">
-            <button type="button" on:click={() => newTitle("headline")}
-              ><Plus size={11} /> Headline</button
+            <strong
+              ><Captions size={14} /> Captions
+              <span
+                class="fx-lane-action__tag"
+                title="Captions come from your clips' speech: no AI, no credits"
+                >Free</span
+              ></strong
             >
-            <button type="button" on:click={() => newTitle("kinetic")}
-              ><Plus size={11} /> Big statement</button
-            >
-            <button type="button" on:click={() => newTitle("badge")}
-              ><Plus size={11} /> Price badge</button
-            >
-            <button type="button" on:click={() => newTitle("lower-third")}
-              ><Plus size={11} /> Name / place</button
-            >
-            <button type="button" on:click={() => newTitle("cta")}
-              ><Plus size={11} /> Call to action</button
-            >
-          </div>
-          <ul class="fx-list">
-            {#each edit.titles as item (item.id)}
-              <li>
-                <button
-                  type="button"
-                  class:fx-on={selectedIds.includes(item.id)}
-                  on:click={(e) => {
-                    onSelect(item.id, e.ctrlKey || e.metaKey || e.shiftKey);
-                    onSeek(item.start + 0.001);
-                  }}
-                  ><span>{item.text}</span><small
-                    >{fmt(item.start)}s · {item.style}</small
-                  ></button
-                >
-              </li>
-            {/each}
-          </ul>
-        </section>
-        <section class="fx-card">
-          <header>
-            <strong><Captions size={14} /> Captions</strong><small
-              >{edit.captions.language}</small
-            >
-          </header>
-          <div class="fx-grid2">
-            <label class="fx-check"
+            <label class="fx-switch" title="Show or hide captions"
               ><input
                 type="checkbox"
+                role="switch"
                 checked={edit.captions.enabled}
                 on:change={(e) =>
                   onChange(
@@ -1794,8 +1796,11 @@
                     },
                     "Captions on/off",
                   )}
-              /> Show captions</label
+              /><span class="fx-switch__track" aria-hidden="true"></span>
+              <span class="fx-sr">Show captions</span></label
             >
+          </header>
+          <div class="fx-grid2">
             <label
               >Style
               <PickMenu
@@ -1886,172 +1891,179 @@
                 ]}
               />
             </label>
-            <label
-              >Font
-              <PickMenu
-                variant="field"
-                label="Font"
-                value={captionDesign.font ?? ""}
-                onSelect={(v) =>
-                  setDesign(
-                    {
-                      font: (v || undefined) as CaptionDesign["font"],
-                    },
-                    "Caption font",
-                  )}
-                options={[
-                  { value: "", label: "Style's own" },
-                  ...CAPTION_FONTS.map((font) => ({
-                    value: font,
-                    label: font,
-                  })),
-                ]}
-              />
-            </label>
-            <label
-              >Weight
-              <PickMenu
-                variant="field"
-                label="Weight"
-                value={String(captionDesign.weight ?? "")}
-                onSelect={(v) =>
-                  setDesign(
-                    { weight: v ? Number(v) : undefined },
-                    "Caption weight",
-                  )}
-                options={[
-                  { value: "", label: "Style's own" },
-                  { value: "300", label: "Light" },
-                  { value: "400", label: "Regular" },
-                  { value: "600", label: "Semibold" },
-                  { value: "700", label: "Bold" },
-                  { value: "900", label: "Black" },
-                ]}
-              />
-            </label>
-            <label
-              >Slant
-              <PickMenu
-                variant="field"
-                label="Slant"
-                value={captionDesign.italic === undefined
-                  ? ""
-                  : captionDesign.italic
-                    ? "italic"
-                    : "upright"}
-                onSelect={(v) =>
-                  setDesign(
-                    {
-                      italic: v ? v === "italic" : undefined,
-                    },
-                    "Caption slant",
-                  )}
-                options={[
-                  { value: "", label: "Style's own" },
-                  { value: "upright", label: "Upright" },
-                  { value: "italic", label: "Italic" },
-                ]}
-              />
-            </label>
-            <label
-              >Case
-              <PickMenu
-                variant="field"
-                label="Case"
-                value={captionDesign.case ?? ""}
-                onSelect={(v) =>
-                  setDesign(
-                    {
-                      case: (v || undefined) as CaptionDesign["case"],
-                    },
-                    "Caption case",
-                  )}
-                options={[
-                  { value: "", label: "Style's own" },
-                  { value: "none", label: "As said" },
-                  { value: "upper", label: "ALL CAPS" },
-                  { value: "lower", label: "lower case" },
-                ]}
-              />
-            </label>
-            <label
-              >Outline {captionDesign.stroke ?? "style"}
-              <input
-                type="range"
-                min="0"
-                max="16"
-                step="1"
-                value={captionDesign.stroke ?? 0}
-                on:change={(e) =>
-                  setDesign({ stroke: Number(text(e)) }, "Caption outline")}
-              /></label
-            >
-            <label
-              >Shadow
-              <PickMenu
-                variant="field"
-                label="Shadow"
-                value={captionDesign.shadow ?? ""}
-                onSelect={(v) =>
-                  setDesign(
-                    {
-                      shadow: (v || undefined) as CaptionDesign["shadow"],
-                    },
-                    "Caption shadow",
-                  )}
-                options={[
-                  { value: "", label: "Style's own" },
-                  { value: "none", label: "None" },
-                  { value: "soft", label: "Soft" },
-                  { value: "hard", label: "Hard" },
-                  { value: "glow", label: "Glow" },
-                ]}
-              />
-            </label>
-            <label
-              >Word being said<input
-                type="color"
-                value={captionDesign.highlight ?? edit.theme.accent}
-                on:change={(e) =>
-                  setDesign({ highlight: text(e) }, "Caption highlight")}
-              /></label
-            >
-            <label class="fx-check"
-              ><input
-                type="checkbox"
-                checked={Boolean(captionDesign.keywords)}
-                on:change={(e) =>
-                  setDesign(
-                    {
-                      keywords: (e.currentTarget as HTMLInputElement).checked
-                        ? captionPalette(edit.theme.accent)
-                        : undefined,
-                    },
-                    "Caption key words",
-                  )}
-              /> Colour key words</label
-            >
-            {#if edit.captions.design}
-              <button
-                type="button"
-                on:click={() =>
-                  setDesign(
-                    {
-                      font: undefined,
-                      weight: undefined,
-                      italic: undefined,
-                      case: undefined,
-                      stroke: undefined,
-                      strokeColor: undefined,
-                      shadow: undefined,
-                      background: undefined,
-                      highlight: undefined,
-                      keywords: undefined,
-                    },
-                    "Caption design reset",
-                  )}>Reset to style</button
+          </div>
+          <details class="fx-more">
+            <summary>More styling</summary>
+            <div class="fx-grid2">
+              <label
+                >Font
+                <PickMenu
+                  variant="field"
+                  label="Font"
+                  value={captionDesign.font ?? ""}
+                  onSelect={(v) =>
+                    setDesign(
+                      {
+                        font: (v || undefined) as CaptionDesign["font"],
+                      },
+                      "Caption font",
+                    )}
+                  options={[
+                    { value: "", label: "Default" },
+                    ...CAPTION_FONTS.map((font) => ({
+                      value: font,
+                      label: font,
+                    })),
+                  ]}
+                />
+              </label>
+              <label
+                >Weight
+                <PickMenu
+                  variant="field"
+                  label="Weight"
+                  value={String(captionDesign.weight ?? "")}
+                  onSelect={(v) =>
+                    setDesign(
+                      { weight: v ? Number(v) : undefined },
+                      "Caption weight",
+                    )}
+                  options={[
+                    { value: "", label: "Default" },
+                    { value: "300", label: "Light" },
+                    { value: "400", label: "Regular" },
+                    { value: "600", label: "Semibold" },
+                    { value: "700", label: "Bold" },
+                    { value: "900", label: "Black" },
+                  ]}
+                />
+              </label>
+              <label
+                >Slant
+                <PickMenu
+                  variant="field"
+                  label="Slant"
+                  value={captionDesign.italic === undefined
+                    ? ""
+                    : captionDesign.italic
+                      ? "italic"
+                      : "upright"}
+                  onSelect={(v) =>
+                    setDesign(
+                      {
+                        italic: v ? v === "italic" : undefined,
+                      },
+                      "Caption slant",
+                    )}
+                  options={[
+                    { value: "", label: "Default" },
+                    { value: "upright", label: "Upright" },
+                    { value: "italic", label: "Italic" },
+                  ]}
+                />
+              </label>
+              <label
+                >Case
+                <PickMenu
+                  variant="field"
+                  label="Case"
+                  value={captionDesign.case ?? ""}
+                  onSelect={(v) =>
+                    setDesign(
+                      {
+                        case: (v || undefined) as CaptionDesign["case"],
+                      },
+                      "Caption case",
+                    )}
+                  options={[
+                    { value: "", label: "Default" },
+                    { value: "none", label: "As said" },
+                    { value: "upper", label: "ALL CAPS" },
+                    { value: "lower", label: "lower case" },
+                  ]}
+                />
+              </label>
+              <label
+                >Outline {captionDesign.stroke ?? 0}
+                <input
+                  type="range"
+                  min="0"
+                  max="16"
+                  step="1"
+                  value={captionDesign.stroke ?? 0}
+                  on:change={(e) =>
+                    setDesign({ stroke: Number(text(e)) }, "Caption outline")}
+                /></label
               >
-            {/if}
+              <label
+                >Shadow
+                <PickMenu
+                  variant="field"
+                  label="Shadow"
+                  value={captionDesign.shadow ?? ""}
+                  onSelect={(v) =>
+                    setDesign(
+                      {
+                        shadow: (v || undefined) as CaptionDesign["shadow"],
+                      },
+                      "Caption shadow",
+                    )}
+                  options={[
+                    { value: "", label: "Default" },
+                    { value: "none", label: "None" },
+                    { value: "soft", label: "Soft" },
+                    { value: "hard", label: "Hard" },
+                    { value: "glow", label: "Glow" },
+                  ]}
+                />
+              </label>
+              <label
+                >Word being said<input
+                  type="color"
+                  value={captionDesign.highlight ?? edit.theme.accent}
+                  on:change={(e) =>
+                    setDesign({ highlight: text(e) }, "Caption highlight")}
+                /></label
+              >
+              <label class="fx-check"
+                ><input
+                  type="checkbox"
+                  checked={Boolean(captionDesign.keywords)}
+                  on:change={(e) =>
+                    setDesign(
+                      {
+                        keywords: (e.currentTarget as HTMLInputElement).checked
+                          ? captionPalette(edit.theme.accent)
+                          : undefined,
+                      },
+                      "Caption key words",
+                    )}
+                /> Colour key words</label
+              >
+              {#if edit.captions.design}
+                <button
+                  type="button"
+                  on:click={() =>
+                    setDesign(
+                      {
+                        font: undefined,
+                        weight: undefined,
+                        italic: undefined,
+                        case: undefined,
+                        stroke: undefined,
+                        strokeColor: undefined,
+                        shadow: undefined,
+                        background: undefined,
+                        highlight: undefined,
+                        keywords: undefined,
+                      },
+                      "Caption design reset",
+                    )}>Reset to style</button
+                >
+              {/if}
+            </div>
+          </details>
+          <div class="fx-grid2">
             <label
               >Translate to
               <PickMenu
@@ -2077,9 +2089,21 @@
           </div>
           {#if edit.captions.cues.length === 0}
             <p class="fx-hint">
-              Captions come from what is said in your clips. Cut the video with
-              AI to make them.
+              Captions come from what is said in your clips. Adding and styling
+              them is always free: no AI, no credits.
             </p>
+            {#if spokenWords}
+              <button
+                type="button"
+                class="fx-primary-quiet"
+                on:click={() =>
+                  onChange(
+                    withTranscriptCaptions(edit, spoken),
+                    "Add captions",
+                  )}
+                ><Captions size={12} /> Add captions from speech · Free</button
+              >
+            {/if}
             <button
               type="button"
               on:click={() =>
@@ -2140,6 +2164,69 @@
               </li>
             {/each}
           </ul>
+        </section>
+        <section class="fx-card">
+          <header>
+            <strong><Type size={14} /> Text over the video</strong>
+          </header>
+          <div class="fx-tiles">
+            {#each TEXT_PRESETS as preset (preset.style)}
+              <button
+                type="button"
+                class="fx-tile"
+                title={`Add ${preset.label.toLowerCase()} at the playhead`}
+                on:click={() => newTitle(preset.style)}
+              >
+                <span class={`fx-tile__art fx-tile__art--${preset.style}`}
+                  >{preset.sample}</span
+                >
+                <span class="fx-tile__name">{preset.label}</span>
+              </button>
+            {/each}
+          </div>
+          <ul class="fx-list">
+            {#each edit.titles as item (item.id)}
+              <li>
+                <button
+                  type="button"
+                  class:fx-on={selectedIds.includes(item.id)}
+                  on:click={(e) => {
+                    onSelect(item.id, e.ctrlKey || e.metaKey || e.shiftKey);
+                    onSeek(item.start + 0.001);
+                  }}
+                  ><span>{item.text}</span><small
+                    >{fmt(item.start)}s · {item.style}</small
+                  ></button
+                >
+              </li>
+            {/each}
+          </ul>
+        </section>
+        <section class="fx-card">
+          <header>
+            <strong><Clapperboard size={14} /> Motion cards</strong>
+          </header>
+          <p class="fx-hint">
+            Full-screen cards between your shots, added after the clip at the
+            playhead.
+          </p>
+          <div class="fx-tiles">
+            {#each CARD_PRESETS as preset (preset.label)}
+              <button
+                type="button"
+                class="fx-tile"
+                title={`Add a ${preset.label.toLowerCase()} card`}
+                on:click={() => newCard(preset.card)}
+              >
+                <span
+                  class="fx-tile__art fx-tile__art--card"
+                  class:is-paper={preset.card.theme === "paper"}
+                  >{preset.card.big ?? preset.card.title ?? preset.label}</span
+                >
+                <span class="fx-tile__name">{preset.label}</span>
+              </button>
+            {/each}
+          </div>
         </section>
       {:else if tab === "audio"}
         <section class="fx-card">

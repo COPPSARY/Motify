@@ -4,8 +4,8 @@ import { km } from "./messages.km";
 
 export type Lang = "km" | "en";
 
-/** Motify is Khmer first: the app opens in Khmer until someone picks English. */
-export const DEFAULT_LANG: Lang = "km";
+/** The app opens in English until someone picks Khmer. */
+export const DEFAULT_LANG: Lang = "en";
 
 /**
  * Shared with the website (motify.video) through a cookie on the parent
@@ -20,7 +20,7 @@ export function isLang(value: unknown): value is Lang {
   return value === "km" || value === "en";
 }
 
-/** `?lang=`, then the shared cookie, then localStorage, then Khmer. */
+/** `?lang=`, then the shared cookie, then localStorage, then English. */
 export function readSavedLang(): Lang {
   if (typeof window === "undefined") return DEFAULT_LANG;
   try {

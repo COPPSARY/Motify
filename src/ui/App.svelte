@@ -21,12 +21,17 @@
   import { filmLimit } from "../cloud/film-limits";
   import {
     applyServerCharge,
+    cannotAfford,
     clearLastCharge,
+    creditBalance,
+    creditEstimate,
+    FOOTAGE_EDIT_CREDITS,
     lastCreditCharge,
     promptOutOfCredits,
     refreshCredits,
     resetCredits,
   } from "../stores/credits";
+  import { ApiRequestError } from "../api/client";
   import {
     ArrowLeft,
     Braces,
@@ -34,7 +39,6 @@
     CirclePlay,
     CreditCard,
     Crown,
-    Dna,
     Download,
     Eye,
     EyeOff,
@@ -284,6 +288,7 @@
     drawnCard,
     emptyEdit,
     placeCues,
+    withTranscriptCaptions,
     type FootageCard,
     type FootageClip,
     type FootageEdit,
@@ -303,6 +308,8 @@
   import { clipStatuses, whenClipsReady } from "../footage/clips";
   import "../footage/footage.css";
   import "../footage/footage-editor.css";
+  import "./styles/tooltips.css";
+  import { installTooltips } from "./tooltips";
   import "../footage/footage-bin.css";
   import "../footage/footage-start.css";
   import PsdGenerating from "../psd/PsdGenerating.svelte";
@@ -612,6 +619,79 @@
   let landingPromptStarted = false;
   // First-run flow: welcome questions, then the first video, then the celebration and a one-time plan offer.
   let welcomeOpen = false;
+  /** How the welcome questions said they want to start; the home acts on it once. */
+  let startIntent: WelcomeAnswers["start"] = null;
+  /** What they typed on the website, waiting in the home composer, unsent. */
+  let homeDraft = "";
+  /** Opens the clips the paywall interrupted in the editor, free, if they choose to edit by hand. */
+  let paywallManual: (() => void) | null = null;
+  /** The editor's left panel, which owns uploads; the stage and window drops reuse it. */
+  let footagePanel: FootagePanel | null = null;
+  // The editor's side panels can be hidden for more room; the choice is remembered.
+  const FOOTAGE_LAYOUT_KEY = "motify_editor_layout";
+  let footagePanelHidden = false;
+  let footageChatHidden = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOOTAGE_LAYOUT_KEY) ?? "{}");
+    footagePanelHidden = saved.panel === false;
+    footageChatHidden = saved.chat === false;
+  } catch {
+    // Storage blocked or unreadable: both panels show.
+  }
+  function setFootageLayout(which: "panel" | "chat"): void {
+    if (which === "panel") footagePanelHidden = !footagePanelHidden;
+    else footageChatHidden = !footageChatHidden;
+    try {
+      localStorage.setItem(
+        FOOTAGE_LAYOUT_KEY,
+        JSON.stringify({
+          panel: !footagePanelHidden,
+          chat: !footageChatHidden,
+        }),
+      );
+    } catch {
+      // Not remembered; still applied.
+    }
+  }
+  function footageLayoutKey(event: KeyboardEvent): void {
+    if (!footageMode || !(event.ctrlKey || event.metaKey) || event.altKey)
+      return;
+    if (event.key === "[") {
+      event.preventDefault();
+      setFootageLayout("panel");
+    } else if (event.key === "]") {
+      event.preventDefault();
+      setFootageLayout("chat");
+    }
+  }
+
+  /** Counts nested dragenter/leave so the editor's drop overlay doesn't flicker. */
+  let editorDropDepth = 0;
+  $: footageEmpty =
+    footageMode && footageEdit !== null && footageEdit.clips.length === 0;
+
+  const hasFiles = (event: DragEvent): boolean =>
+    Array.from(event.dataTransfer?.types ?? []).includes("Files");
+
+  function editorDragEnter(event: DragEvent): void {
+    if (!footageMode || !footageEdit || !hasFiles(event)) return;
+    event.preventDefault();
+    editorDropDepth += 1;
+  }
+  function editorDragLeave(event: DragEvent): void {
+    if (!hasFiles(event)) return;
+    editorDropDepth = Math.max(0, editorDropDepth - 1);
+  }
+  function editorDrop(event: DragEvent): void {
+    if (!footageMode || !footageEdit || !hasFiles(event)) return;
+    event.preventDefault();
+    editorDropDepth = 0;
+    captureEvent("editor files dropped", {
+      count: event.dataTransfer?.files.length ?? 0,
+      empty: footageEdit.clips.length === 0,
+    });
+    void footagePanel?.addFiles(event.dataTransfer?.files ?? null);
+  }
   let welcomeHeldPrompt = "";
   /** True from the welcome answers until the first video is ready. */
   let firstVideoPending = false;
@@ -1096,6 +1176,8 @@
     }
     window.location.reload();
   }
+
+  onMount(() => installTooltips());
 
   onMount(() => {
     window.addEventListener("vite:preloadError", handleStaleBuild);
@@ -3215,12 +3297,14 @@
     sessionStorage.removeItem("motionly_pending_prompt");
     sessionStorage.removeItem(PENDING_ASPECT_KEY);
     if (held) {
-      openPage("generate");
-      await tick();
-      await tick();
-      openBrief(held);
+      // What they typed on the website waits in the home composer; nothing is spent for them.
+      homeDraft = held;
+      openPage("create");
       return;
     }
+    // The home acts on how they said they want to start: pick files, open an empty editor, or show recipes.
+    startIntent = answers.start;
+    captureEvent("onboarding start chosen", { start: answers.start ?? "" });
     openPage("create");
   }
 
@@ -3334,9 +3418,8 @@
     pendingLandingPrompt = "";
     sessionStorage.removeItem("motionly_pending_prompt");
     sessionStorage.removeItem(PENDING_ASPECT_KEY);
-    openPage("generate");
-    assistantDraft = held;
-    void tick().then(() => resizeComposer());
+    homeDraft = held;
+    openPage("create");
   }
 
   async function replayTour(): Promise<void> {
@@ -3618,6 +3701,7 @@
 
   function handleShellKeydown(event: KeyboardEvent): void {
     if (event.key === "Escape" && mobileSidebarOpen) closeMobileSidebar();
+    footageLayoutKey(event);
     if (
       (event.ctrlKey || event.metaKey) &&
       !event.altKey &&
@@ -5323,12 +5407,12 @@ Voice over direction: ${voiceNote}`
     }
     if (!workspaceId) return;
     landingPromptStarted = true;
-    assistantDraft = pendingLandingPrompt;
+    // Into the home composer, unsent: they add footage or send it themselves.
+    homeDraft = pendingLandingPrompt;
     pendingLandingPrompt = "";
     sessionStorage.removeItem("motionly_pending_prompt");
     sessionStorage.removeItem(PENDING_ASPECT_KEY);
-    await submitAssistant(new SubmitEvent("submit"));
-    scheduleDraftSave();
+    openPage("create");
   }
 
   function handleCloudReady(event: CustomEvent<{ workspaceId: string }>): void {
@@ -5778,12 +5862,37 @@ Voice over direction: ${voiceNote}`
     footageSaving = null;
   }
 
+  /** Whether a request failed because the account could not pay for it. */
+  function outOfCredits(error: unknown): boolean {
+    return (
+      (error instanceof CloudApiError || error instanceof ApiRequestError) &&
+      (error.code === "INSUFFICIENT_CREDITS" || error.status === 402)
+    );
+  }
+
+  /**
+   * True, with the paywall up, when the balance cannot pay for an AI request.
+   * Checked before anything is sent, so nobody waits through a cut that was
+   * never going to run.
+   */
+  function blockedByCredits(reason: "cut" | "edit"): boolean {
+    if (!cannotAfford(get(creditBalance), get(creditEstimate))) return false;
+    captureEvent("ai edit blocked by credits", { reason });
+    promptOutOfCredits(reason);
+    return true;
+  }
+
+  /** What the chat says when the AI was asked for something the balance cannot pay for. */
+  const NO_CREDITS_REPLY =
+    "That needs credits, and you’re out. Everything else in the editor is free: trim, split, captions, B-roll and export. Upgrade any time and I’ll do it for you.";
+
   async function runFootageCut(
     options: FootageCutOptions,
     /** What the person said, when it is not the brief (an answer to a question). */
     said?: string,
   ): Promise<void> {
     if (!footageEdit || !cloudProject || footageBusy) return;
+    if (blockedByCredits("cut")) return;
     footageBusy = true;
     footageCutQuestion = null;
     footageWork = { mode: "cut", instruction: "" };
@@ -5844,12 +5953,17 @@ Voice over direction: ${voiceNote}`
       ];
       if (result.credits) void refreshCredits();
     } catch (error) {
+      if (outOfCredits(error)) {
+        promptOutOfCredits("cut");
+        void refreshCredits();
+      }
       assistantMessages = [
         ...assistantMessages,
         {
           role: "assistant",
-          text:
-            error instanceof Error
+          text: outOfCredits(error)
+            ? NO_CREDITS_REPLY
+            : error instanceof Error
               ? error.message
               : "The cut could not be made.",
         },
@@ -5880,6 +5994,15 @@ Voice over direction: ${voiceNote}`
         },
         instruction,
       );
+      return;
+    }
+    if (blockedByCredits("edit")) {
+      // What they asked stays in the chat, so it is there when they come back.
+      assistantMessages = [
+        ...assistantMessages,
+        { role: "user", text: instruction },
+        { role: "assistant", text: NO_CREDITS_REPLY },
+      ];
       return;
     }
     footageBusy = true;
@@ -5961,8 +6084,13 @@ Voice over direction: ${voiceNote}`
       ];
       if (result.credits) void refreshCredits();
     } catch (error) {
-      const message =
-        error instanceof Error
+      if (outOfCredits(error)) {
+        promptOutOfCredits("edit");
+        void refreshCredits();
+      }
+      const message = outOfCredits(error)
+        ? NO_CREDITS_REPLY
+        : error instanceof Error
           ? error.message
           : "That change could not be made.";
       assistantMessages = [
@@ -5974,18 +6102,28 @@ Voice over direction: ${voiceNote}`
     }
   }
 
-  /** The start dialog's result: a new project holding the clips, then the AI's first cut. */
   /**
-   * The start page's result. Clips are prepared and the first cut is made
-   * before the editor opens, so the editor never shows an empty or half-read
-   * video; `onProgress` tells the start page which step it is on.
+   * The start page's result: a project holding the clips, opened in the
+   * editor. With `ai` the first cut is made before it opens, so the editor
+   * never shows a half-read video. Without it, or when the balance cannot pay
+   * for a cut, the clips open end to end with free captions from what was
+   * said, ready to edit by hand. With no clips at all it opens empty, and
+   * clips are dragged in later. `onProgress` tells the start page which step
+   * it is on.
    */
   async function createFootageProject(
     input: {
       clips: FootageClip[];
       /** The person's own files, played until the server's copies are ready. */
       localFiles?: Record<string, File>;
+      /** What the AI is told: their words, with the kind of video ahead of them. */
       brief: string;
+      /** Their own words, as they typed them, for the chat and the project's name. */
+      said?: string;
+      /** The project's name; from their words when absent. */
+      name?: string;
+      /** Make the first cut with the AI; false opens the clips to edit by hand. */
+      ai?: boolean;
       seconds: number | null;
       format: FootageFormat;
       captionLanguage: string;
@@ -5999,6 +6137,12 @@ Voice over direction: ${voiceNote}`
     if (!workspaceId) throw new Error("Sign in to make a video.");
     for (const [assetId, file] of Object.entries(input.localFiles ?? {}))
       seedLocalClip(assetId, file);
+    const said = (input.said ?? input.brief).trim();
+    const wantsAi = input.ai !== false && input.clips.length > 0;
+    // Short of credits, the paywall says so now; the clips still open, free to edit.
+    const short =
+      wantsAi && cannotAfford(get(creditBalance), get(creditEstimate));
+    let useAi = wantsAi && !short;
 
     onProgress("clips");
     await whenClipsReady(input.clips.map((clip) => clip.assetId));
@@ -6026,22 +6170,55 @@ Voice over direction: ${voiceNote}`
     const brandAccent = (["accent", "primary", "secondary"] as const)
       .map((role) => brandColors.find((color) => color.role === role)?.hex)
       .find((hex) => hex && /^#[0-9a-f]{6}$/i.test(hex));
+    const look = (() => {
+      try {
+        return input.captionLook
+          ? (JSON.parse(input.captionLook) as Partial<FootageEdit["captions"]>)
+          : {};
+      } catch {
+        return {};
+      }
+    })();
     let edit: FootageEdit = {
       ...blank,
       ...(brandAccent
         ? { theme: { ...blank.theme, accent: brandAccent } }
         : {}),
       brief: input.brief,
+      captions: {
+        ...blank.captions,
+        ...(look.style ? { style: look.style } : {}),
+        ...(look.animation ? { animation: look.animation } : {}),
+        ...(input.captionLanguage === "none" ? { enabled: false } : {}),
+      },
       ...(brandName && brandName !== "Your brand"
         ? { business: brandName.slice(0, 120) }
         : {}),
     };
     for (const clip of clips) edit = addClip(edit, clip);
     for (const clip of clips) edit = appendClip(edit, clip.assetId);
+    /** Captions from what each clip says: free, and what a hand edit starts with. */
+    const freeCaptions = (from: FootageEdit): FootageEdit =>
+      input.captionLanguage === "none"
+        ? from
+        : withTranscriptCaptions(
+            from,
+            Object.fromEntries(
+              clips.map((clip) => [
+                clip.assetId,
+                statuses[clip.assetId]?.transcript,
+              ]),
+            ),
+          );
 
-    onProgress("cut");
+    onProgress(useAi ? "cut" : "open");
     const name =
-      input.brief.trim().split("\n")[0]?.slice(0, 60) || "Footage video";
+      input.name?.trim().slice(0, 60) ||
+      said.split("\n")[0]?.trim().slice(0, 60) ||
+      (clips[0]
+        ? clips[0].name.replace(/\.[a-z0-9]+$/i, "").slice(0, 60)
+        : "") ||
+      "Untitled video";
     const built = footageFiles(edit);
     const created = await new ProjectsApi().createProject(workspaceId, {
       name,
@@ -6064,38 +6241,52 @@ Voice over direction: ${voiceNote}`
       ...(input.captionLook ? { captionLook: input.captionLook } : {}),
     };
     footageCutQuestion = null;
-    try {
-      const result = await roughCut(created.id, {
-        edit: { ...edit, brief: input.brief },
-        brief: input.brief,
-        seconds: input.seconds,
-        captionLanguage: input.captionLanguage,
-        music: input.music,
-        voiceover: input.voiceover,
-        ...(input.pictures.length > 0 ? { assetIds: input.pictures } : {}),
-        ...(input.captionLook ? { captionLook: input.captionLook } : {}),
-        model: generationModel,
-      });
-      summary = result.summary;
-      if (result.question) {
-        // The AI asks how to cut it first: the clips open uncut and the answer makes the cut.
-        footageCutQuestion = { options: cutOptions, question: result.summary };
-        choices = result.choices;
-      } else {
-        // The editor opens with its motion graphics already being made, shown as such.
-        edit = await startCardFilms(
-          result.edit,
-          created.id,
-          undefined,
-          input.pictures,
-        );
-        charged = result.credits?.charged;
+    if (useAi) {
+      try {
+        const result = await roughCut(created.id, {
+          edit: { ...edit, brief: input.brief },
+          brief: input.brief,
+          seconds: input.seconds,
+          captionLanguage: input.captionLanguage,
+          music: input.music,
+          voiceover: input.voiceover,
+          ...(input.pictures.length > 0 ? { assetIds: input.pictures } : {}),
+          ...(input.captionLook ? { captionLook: input.captionLook } : {}),
+          model: generationModel,
+        });
+        summary = result.summary;
+        if (result.question) {
+          // The AI asks how to cut it first: the clips open uncut and the answer makes the cut.
+          footageCutQuestion = {
+            options: cutOptions,
+            question: result.summary,
+          };
+          choices = result.choices;
+        } else {
+          // The editor opens with its motion graphics already being made, shown as such.
+          edit = await startCardFilms(
+            result.edit,
+            created.id,
+            undefined,
+            input.pictures,
+          );
+          charged = result.credits?.charged;
+        }
+        if (result.credits) void refreshCredits();
+      } catch (error) {
+        useAi = false;
+        if (outOfCredits(error)) {
+          void refreshCredits();
+          summary = "";
+        } else {
+          // The clips still open, end to end, and the chat says what went wrong.
+          summary = `The first cut could not be made (${error instanceof Error ? error.message.replace(/\.+$/, "") : "unknown error"}). Your clips are on the timeline; ask again here, or edit by hand.`;
+        }
+        if (outOfCredits(error)) promptOutOfCredits("cut");
       }
-      if (result.credits) void refreshCredits();
-    } catch (error) {
-      // The clips still open, end to end, and the chat says what went wrong.
-      summary = `The first cut could not be made: ${error instanceof Error ? error.message : "unknown error"}. Your clips are in the timeline; ask again in the chat.`;
     }
+    if (!useAi) edit = freeCaptions(edit);
+    if (short) promptOutOfCredits("cut");
 
     onProgress("open");
     cloudProject = created;
@@ -6105,11 +6296,17 @@ Voice over direction: ${voiceNote}`
     cloudFiles = footageFiles(edit, created.id).files;
     setProjectRoute(created.id, false, true);
     void cloudProjects?.registerActiveProject(created);
+    const handOpening =
+      clips.length === 0
+        ? "Hi! I can cut your clips, drop the pauses, add captions and B-roll. Ask me anything, or edit by hand, which is always free."
+        : wantsAi && !useAi && !summary
+          ? `Your ${clips.length === 1 ? "clip is" : `${clips.length} clips are`} on the timeline with captions. Trim, split and export for free, or upgrade and I’ll cut it for you.`
+          : `Your ${clips.length === 1 ? "clip is" : `${clips.length} clips are`} on the timeline${edit.captions.cues.length > 0 ? ", captioned" : ""}. Edit by hand, or tell me what to change.`;
     assistantMessages = [
-      { role: "user", text: input.brief.trim() || "Cut my video" },
+      ...(said ? [{ role: "user" as const, text: said }] : []),
       {
         role: "assistant",
-        text: summary || "Your first cut is ready.",
+        text: summary || (useAi ? "Your first cut is ready." : handOpening),
         ...(charged ? { credits: charged } : {}),
         ...(choices?.length ? { choices } : {}),
       },
@@ -6124,6 +6321,9 @@ Voice over direction: ${voiceNote}`
       clips: input.clips.length,
       seconds: input.seconds ?? "auto",
       format: input.format,
+      ai: useAi,
+      ai_wanted: wantsAi,
+      out_of_credits: short,
     });
     await mounted;
   }
@@ -6564,7 +6764,23 @@ Voice over direction: ${voiceNote}`
 <svelte:window
   on:pointerdown={closeProfileMenu}
   on:keydown={handleShellKeydown}
+  on:dragenter={editorDragEnter}
+  on:dragleave={editorDragLeave}
+  on:dragover={(event) => {
+    if (footageMode && footageEdit && hasFiles(event)) event.preventDefault();
+  }}
+  on:drop={editorDrop}
 />
+
+{#if editorDropDepth > 0 && footageMode && footageEdit}
+  <div class="fx-window-drop" aria-hidden="true">
+    <div class="fx-window-drop__card">
+      <Upload size={26} />
+      <strong>{$t.editor.dropTitle}</strong>
+      <span>{$t.editor.dropHint}</span>
+    </div>
+  </div>
+{/if}
 
 <div
   class="app"
@@ -6594,6 +6810,8 @@ Voice over direction: ${voiceNote}`
         class:me-no-inspector={!showInspector && !footageMode}
         class:me-footage={footageMode}
         class:fx-editor={footageMode}
+        class:fx-panel-hidden={footageMode && footagePanelHidden}
+        class:fx-chat-hidden={footageMode && footageChatHidden}
         class:me-has-chat={mode === "cloud" && hasEditorProject && !footageMode}
       >
         {#if footageMode && footageEdit}
@@ -6605,6 +6823,10 @@ Voice over direction: ${voiceNote}`
             showCredits={Boolean(currentUser)}
             onBack={() => void returnHome()}
             onExport={() => void openExportDialog()}
+            panelOpen={!footagePanelHidden}
+            chatOpen={!footageChatHidden}
+            onTogglePanel={() => setFootageLayout("panel")}
+            onToggleChat={() => setFootageLayout("chat")}
           />
         {/if}
         {#if mode === "cloud"}
@@ -6615,7 +6837,9 @@ Voice over direction: ${voiceNote}`
           >
             {#if footageMode && footageEdit}
               <FootagePanel
+                bind:this={footagePanel}
                 edit={footageEdit}
+                {maxVideoBytes}
                 {workspaceId}
                 projectId={cloudProject?.id ?? ""}
                 onGenerateCard={(segmentId) =>
@@ -6673,37 +6897,12 @@ Voice over direction: ${voiceNote}`
                   </button>
                   <button
                     class="me-sidebar-link"
-                    class:me-active={centerPage === "psd"}
-                    aria-current={centerPage === "psd" ? "page" : undefined}
-                    on:click={() => openPage("psd")}
-                  >
-                    <Layers3 size={16} /><span>{$t.nav.psd}</span><span
-                      class="fx-beta">{$t.nav.beta}</span
-                    >
-                  </button>
-                  <button
-                    class="me-sidebar-link"
                     class:me-active={centerPage === "videos"}
                     aria-current={centerPage === "videos" ? "page" : undefined}
                     on:click={() => openPage("videos")}
                   >
                     <LayoutGrid size={16} /><span>{$t.nav.myVideos}</span>
                   </button>
-                  <button
-                    class="me-sidebar-link"
-                    class:me-active={centerPage === "templates"}
-                    aria-current={centerPage === "templates"
-                      ? "page"
-                      : undefined}
-                    data-tour="nav-prompts"
-                    on:click={() => openPage("templates")}
-                  >
-                    <FolderOpen size={16} /><span>{$t.nav.promptTemplates}</span
-                    >
-                  </button>
-                  <a class="me-sidebar-link" href={BRAND_ROUTE}>
-                    <Dna size={16} /><span>{$t.nav.brandKit}</span>
-                  </a>
                 </div>
 
                 <section
@@ -7003,6 +7202,21 @@ Voice over direction: ${voiceNote}`
                   projects={sidebarProjects}
                   projectsLoaded={recentsLoaded}
                   onOpenProject={openRecentProject}
+                  onViewProjects={() => openPage("videos")}
+                  aiBlocked={cannotAfford($creditBalance, $creditEstimate)}
+                  aiCredits={FOOTAGE_EDIT_CREDITS}
+                  onNeedCredits={(byHand) => {
+                    paywallManual = byHand;
+                    captureEvent("ai edit blocked by credits", {
+                      reason: "cut",
+                      where: "home",
+                    });
+                    promptOutOfCredits("cut");
+                  }}
+                  intent={startIntent}
+                  onIntentDone={() => (startIntent = null)}
+                  draft={homeDraft}
+                  onDraftTaken={() => (homeDraft = "")}
                   {brandName}
                   onBrandKit={() => navigate(BRAND_ROUTE)}
                   onGenerate={generateFromHome}
@@ -7507,7 +7721,28 @@ Voice over direction: ${voiceNote}`
               on:keydown={handlePreviewKey}
               on:dragstart|capture|preventDefault={() => undefined}
             >
-              {#if footageMode && footageOverlay}
+              {#if footageEmpty && !footageOverlay}
+                <!-- An empty editor: one obvious way in, nothing to decode. -->
+                <div class="fx-stage-empty">
+                  <button
+                    type="button"
+                    class="fx-stage-empty__drop"
+                    on:click={() => void footagePanel?.upload()}
+                  >
+                    <span class="fx-stage-empty__icon" aria-hidden="true"
+                      ><Upload size={22} /></span
+                    >
+                    <strong>{$t.editor.emptyTitle}</strong>
+                    <span>{$t.editor.emptyHint}</span>
+                    <span class="fx-stage-empty__keys"
+                      >{$t.editor.emptyMeta.replace(
+                        "{mb}",
+                        String(Math.round(maxVideoBytes / 1_000_000)),
+                      )}</span
+                    >
+                  </button>
+                </div>
+              {:else if footageMode && footageOverlay}
                 <div class="fx-stage-wait" role="status">
                   <span class="me-spinner me-spinner--large" aria-hidden="true"
                   ></span>
@@ -7847,6 +8082,7 @@ Voice over direction: ${voiceNote}`
               onSelect={selectFootage}
               onUndo={() => void undoFootage()}
               onRedo={() => void redoFootage()}
+              onTogglePlay={() => void togglePlayback()}
             />
           {/if}
           <!-- The timeline panel is off with its toggle: raw films have no tweens or layers to show. -->
@@ -8605,7 +8841,17 @@ Voice over direction: ${voiceNote}`
       </div>
     </div>
     <OutOfCreditsDialog
-      onUpgrade={() => captureEvent("out of credits upgrade clicked")}
+      onUpgrade={() => {
+        paywallManual = null;
+        captureEvent("out of credits upgrade clicked");
+      }}
+      onManual={() => {
+        // From the home, their clips open in the editor; in the editor it just closes.
+        const byHand = paywallManual;
+        paywallManual = null;
+        captureEvent("out of credits edit by hand");
+        byHand?.();
+      }}
     />
     <SendToTeamDialog
       bind:open={teamDialogOpen}

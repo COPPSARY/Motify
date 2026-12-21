@@ -30,6 +30,8 @@ describe("generation account gate", () => {
     vi.stubEnv("AI_PROVIDER", "gemini");
     vi.stubEnv("GEMINI_API_KEY", "test-server-key");
     vi.stubEnv("MOTIFY_API_URL", "https://api.motify.test");
+    // These cases cover a deployment that serves generation itself, behind a session.
+    vi.stubEnv("DIRECT_AI_GENERATION", "on");
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -37,6 +39,18 @@ describe("generation account gate", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it("is closed on a hosted deployment, where generation goes through the billed API", async () => {
+    vi.stubEnv("DIRECT_AI_GENERATION", "");
+
+    const response = await generateHandler(
+      generateRequest({ Cookie: "motify_session=valid" }),
+    );
+
+    expect(response.status).toBe(404);
+    // Neither the session check nor the model provider was reached.
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("refuses a generation that carries no session cookie", async () => {

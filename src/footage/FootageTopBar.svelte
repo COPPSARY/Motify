@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { ArrowLeft, Check, Download, Loader2 } from "lucide-svelte";
+  import {
+    ArrowLeft,
+    Check,
+    Download,
+    Loader2,
+    PanelLeft,
+    PanelRight,
+  } from "lucide-svelte";
   import CreditsBadge from "../ui/cloud/CreditsBadge.svelte";
 
   /** The footage editor's top bar: where you are, history, upload and export. */
@@ -12,6 +19,11 @@
   export let showCredits = true;
   export let onBack: () => void;
   export let onExport: () => void;
+  /** The tools panel on the left and the AI chat on the right can each be hidden. */
+  export let panelOpen = true;
+  export let chatOpen = true;
+  export let onTogglePanel: () => void = () => undefined;
+  export let onToggleChat: () => void = () => undefined;
 </script>
 
 <header class="fx-topbar">
@@ -22,6 +34,15 @@
       aria-label="Back to home"
       title="Back to home"
       on:click={onBack}><ArrowLeft size={17} /></button
+    >
+    <button
+      type="button"
+      class="fx-topbar__icon"
+      class:is-on={panelOpen}
+      aria-pressed={panelOpen}
+      aria-label={panelOpen ? "Hide tools" : "Show tools"}
+      title={panelOpen ? "Hide tools (Ctrl+[)" : "Show tools (Ctrl+[)"}
+      on:click={onTogglePanel}><PanelLeft size={16} /></button
     >
     <img
       class="fx-topbar__logo"
@@ -46,6 +67,15 @@
         changes{:else}<Check size={13} /> Saved{/if}
     </span>
     {#if showCredits}<CreditsBadge />{/if}
+    <button
+      type="button"
+      class="fx-topbar__icon"
+      class:is-on={chatOpen}
+      aria-pressed={chatOpen}
+      aria-label={chatOpen ? "Hide AI chat" : "Show AI chat"}
+      title={chatOpen ? "Hide AI chat (Ctrl+])" : "Show AI chat (Ctrl+])"}
+      on:click={onToggleChat}><PanelRight size={16} /></button
+    >
     <button
       type="button"
       class="fx-topbar__export"

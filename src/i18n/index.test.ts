@@ -19,8 +19,14 @@ afterEach(() => {
 });
 
 describe("app language", () => {
-  it("opens in Khmer when nothing was chosen", () => {
+  it("opens in English when nothing was chosen", () => {
     localStorage.removeItem(LANG_COOKIE);
+    expect(readSavedLang()).toBe("en");
+  });
+
+  it("follows Khmer picked on the website, shared through the cookie", () => {
+    localStorage.removeItem(LANG_COOKIE);
+    document.cookie = `${LANG_COOKIE}=km; path=/`;
     expect(readSavedLang()).toBe("km");
   });
 

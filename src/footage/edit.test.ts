@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  transcriptCues,
+  withTranscriptCaptions,
   addCard,
   addCutaway,
   addPicture,
@@ -854,5 +856,79 @@ describe("caption colours", () => {
     expect(
       stackBreaks([false, false, false, true, false, false, true, false, true]),
     ).toEqual([false, false, false, true, true, false, true, true, false]);
+  });
+});
+
+describe("transcriptCues", () => {
+  const w = (text: string, start: number, end: number) => ({
+    text,
+    start,
+    end,
+  });
+
+  it("groups words into short lines, breaking at sentences and pauses", () => {
+    const cues = transcriptCues("a", [
+      w("This", 0, 0.2),
+      w("is", 0.2, 0.3),
+      w("fine.", 0.3, 0.6),
+      w("Then", 0.7, 0.9),
+      w("we", 0.9, 1),
+      w("wait", 1, 1.2),
+      w("later", 2.4, 2.8),
+    ]);
+    expect(cues.map((cue) => cue.text)).toEqual([
+      "This is fine.",
+      "Then we wait",
+      "later",
+    ]);
+    expect(cues[0]).toMatchObject({ assetId: "a", start: 0, end: 0.6 });
+    expect(cues[0]!.words).toHaveLength(3);
+  });
+
+  it("never makes a line longer than the word limit", () => {
+    const words = Array.from({ length: 9 }, (_, i) =>
+      w(`w${i}`, i * 0.2, i * 0.2 + 0.15),
+    );
+    expect(
+      transcriptCues("a", words, 4).map((cue) => cue.words!.length),
+    ).toEqual([4, 4, 1]);
+  });
+});
+
+describe("withTranscriptCaptions", () => {
+  const clip = (assetId: string) => ({
+    assetId,
+    name: assetId,
+    duration: 5,
+    width: 1080,
+    height: 1920,
+    hasAudio: true,
+  });
+
+  it("captions only the clips that have none, and turns captions on", () => {
+    let edit = emptyEdit();
+    edit = { ...edit, captions: { ...edit.captions, enabled: false } };
+    edit = addClip(addClip(edit, clip("a")), clip("b"));
+    edit = {
+      ...edit,
+      captions: {
+        ...edit.captions,
+        cues: [{ id: "c1", assetId: "a", start: 0, end: 1, text: "kept" }],
+      },
+    };
+    const next = withTranscriptCaptions(edit, {
+      a: { language: "en", words: [{ text: "replaced?", start: 0, end: 1 }] },
+      b: { language: "en", words: [{ text: "hello", start: 0, end: 0.5 }] },
+    });
+    expect(next.captions.enabled).toBe(true);
+    expect(next.captions.cues.map((cue) => cue.text)).toEqual([
+      "kept",
+      "hello",
+    ]);
+  });
+
+  it("leaves the edit alone when there is nothing to add", () => {
+    const edit = addClip(emptyEdit(), clip("a"));
+    expect(withTranscriptCaptions(edit, { a: null })).toBe(edit);
   });
 });

@@ -1,0 +1,63 @@
+/* The app's one tooltip (src/ui/tooltips.ts): small, quick, with keycaps for shortcuts. */
+.mo-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(320px, calc(100vw - 12px));
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: #232327;
+  box-shadow:
+    0 8px 24px -8px rgba(0, 0, 0, 0.7),
+    0 0 0 0.5px rgba(0, 0, 0, 0.6);
+  color: #e4e4e7;
+  font-family:
+    "Inter Variable", "Inter", "Kantumruy Pro", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.mo-tip.is-shown {
+  animation: mo-tip-in 90ms ease-out;
+}
+@keyframes mo-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+.mo-tip[hidden] {
+  display: none;
+}
+.mo-tip__keys {
+  display: inline-flex;
+  gap: 3px;
+}
+.mo-tip kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #a1a1aa;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.mo-tip__or {
+  color: #71717a;
+  font-size: 11px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mo-tip.is-shown {
+    animation: none;
+  }
+}
