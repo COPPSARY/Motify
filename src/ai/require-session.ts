@@ -49,3 +49,19 @@ export async function requireMotifySession(
   }
   if (!response.ok) throw new UnauthenticatedGenerationError();
 }
+
+/**
+ * Whether this deployment serves `/api/ai/generate` at all.
+ *
+ * A deployment wired to the Motify API (MOTIFY_API_URL) generates through it,
+ * where every request is priced and held against the account's credits. The
+ * direct route checks only that a session exists and charges nothing, so on
+ * such a deployment it would hand anyone signed in free generations on our
+ * provider key. It is served only to the self-hosted editor, which has no
+ * Motify API, or where an operator turns it on with DIRECT_AI_GENERATION=on.
+ */
+export function directGenerationServed(env: EnvSource): boolean {
+  if ((env["DIRECT_AI_GENERATION"] ?? "").trim().toLowerCase() === "on")
+    return true;
+  return motifySessionApiUrl(env) === "";
+}

@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import {
     Captions,
+    Maximize2,
     Eraser,
     Film,
     Layers,
@@ -36,6 +38,7 @@
     splitAt,
     trimSegment,
     updateTitle,
+    withTranscriptCaptions,
     MIN_SEGMENT,
     type FootageEdit,
   } from "./edit";
@@ -54,6 +57,8 @@
   export let onSelect: (id: string, additive: boolean) => void;
   export let onUndo: () => void;
   export let onRedo: () => void;
+  /** Space plays and pauses from anywhere in the editor. */
+  export let onTogglePlay: () => void = () => undefined;
 
   let scroller: HTMLDivElement;
   let width = 800;
@@ -90,6 +95,26 @@
     const rest = whole - minutes * 60;
     return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
   };
+
+  // Captions from what the clips say: free, no AI and no credits.
+  $: spoken = Object.fromEntries(
+    edit.clips.map((clip) => [
+      clip.assetId,
+      $clipStatuses[clip.assetId]?.transcript,
+    ]),
+  );
+  $: canCaption =
+    edit.segments.length > 0 &&
+    Object.values(spoken).some((words) => (words?.words.length ?? 0) > 0);
+  $: transcribing =
+    edit.segments.length > 0 &&
+    !canCaption &&
+    edit.clips.some((clip) => $clipStatuses[clip.assetId]?.status !== "ready");
+
+  function autoCaption(): void {
+    const next = withTranscriptCaptions(edit, spoken);
+    if (next !== edit) onChange(next, "Add captions");
+  }
 
   // Filmstrips, one per clip, from the backend's strip.jpg.
   let strips: Record<string, string> = {};
@@ -148,6 +173,75 @@
     drag = next;
   }
 
+  // ---- snapping: edges pull to the playhead, cut points and each other -------------------
+
+  /** How close, in pixels, an edge has to come before it snaps. */
+  const SNAP_PX = 8;
+  /** Where the dragged edge is snapped to, drawn as a guide line; null when free. */
+  let snapLine: number | null = null;
+
+  /** The times of the edges a drag moves, before the drag. */
+  function movingEdges(current: Exclude<Drag, { kind: "seek" }>): number[] {
+    const segment = placed.find((item) => item.segment.id === current.id);
+    const title = edit.titles.find((item) => item.id === current.id);
+    const cut = cutaways.find((item) => item.cutaway.id === current.id);
+    switch (current.kind) {
+      case "trim-in":
+        return segment ? [segment.start] : [];
+      case "trim-out":
+        return segment ? [segment.end] : [];
+      case "title-move":
+        return title ? [title.start, title.start + title.duration] : [];
+      case "title-length":
+        return title ? [title.start + title.duration] : [];
+      case "cut-move":
+        return cut ? [cut.start, cut.end] : [];
+      case "cut-start":
+        return cut ? [cut.start] : [];
+      case "cut-length":
+        return cut ? [cut.end] : [];
+      default:
+        return [];
+    }
+  }
+
+  /** Everything an edge may snap to, apart from the item being dragged. */
+  function snapTargets(id: string): number[] {
+    const targets = [0, total, time];
+    for (const item of placed)
+      if (item.segment.id !== id) targets.push(item.start, item.end);
+    for (const title of edit.titles)
+      if (title.id !== id)
+        targets.push(title.start, title.start + title.duration);
+    for (const item of cutaways)
+      if (item.cutaway.id !== id) targets.push(item.start, item.end);
+    return targets;
+  }
+
+  function snapped(
+    current: Exclude<Drag, { kind: "seek" }>,
+    dx: number,
+    free: boolean,
+  ): number {
+    snapLine = null;
+    if (free) return dx;
+    const edges = movingEdges(current);
+    if (edges.length === 0) return dx;
+    const targets = snapTargets(current.id);
+    let best: { dx: number; at: number; distance: number } | null = null;
+    for (const edge of edges) {
+      const at = edge + dx / pps;
+      for (const target of targets) {
+        const distance = Math.abs(target - at) * pps;
+        if (distance <= SNAP_PX && (!best || distance < best.distance))
+          best = { dx: (target - edge) * pps, at: target, distance };
+      }
+    }
+    if (!best) return dx;
+    snapLine = best.at;
+    return best.dx;
+  }
+
   function move(event: PointerEvent): void {
     if (!drag) return;
     if (drag.kind === "seek") {
@@ -155,12 +249,50 @@
       onSeek(timeFromPointer(event));
       return;
     }
-    drag = { ...drag, dx: event.clientX - drag.x0 };
+    // Alt drags freely, without snapping.
+    drag = {
+      ...drag,
+      dx: snapped(drag, event.clientX - drag.x0, event.altKey),
+    };
+  }
+
+  // ---- zoom: Ctrl/⌘ + scroll around the pointer, and to fit ------------------------------
+
+  const ZOOM_MIN = 0.5;
+  const ZOOM_MAX = 24;
+
+  async function zoomTo(next: number, anchorX?: number): Promise<void> {
+    if (!scroller) return;
+    const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+    if (clamped === zoom) return;
+    const rect = scroller.getBoundingClientRect();
+    const x = anchorX ?? LABEL + time * pps - scroller.scrollLeft + rect.left;
+    const at = (x - rect.left + scroller.scrollLeft - LABEL) / pps;
+    zoom = clamped;
+    await tick();
+    scroller.scrollLeft = Math.max(0, LABEL + at * pps - (x - rect.left));
+  }
+
+  function wheel(event: WheelEvent): void {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    void zoomTo(zoom * Math.exp(-event.deltaY * 0.0018), event.clientX);
+  }
+
+  // The playhead stays in view as it plays or is moved off screen.
+  $: if (scroller && !drag) followPlayhead(time, pps);
+  function followPlayhead(at: number, scale: number): void {
+    const x = LABEL + at * scale;
+    const left = scroller.scrollLeft + LABEL;
+    const right = scroller.scrollLeft + scroller.clientWidth - 24;
+    if (x < left || x > right)
+      scroller.scrollLeft = Math.max(0, x - LABEL - 40);
   }
 
   function end(event: PointerEvent): void {
     const finished = drag;
     drag = null;
+    snapLine = null;
     if (!finished) return;
     if (finished.kind === "seek") {
       // A deliberate click on empty track deselects; dragging the playhead never does.
@@ -373,14 +505,6 @@
     return `${clipOf(edit, cutaway.assetId)?.name ?? "B-roll"}${half}`;
   }
 
-  function cutawayStrip(item: (typeof cutaways)[number]): string {
-    if (item.cutaway.kind && item.cutaway.kind !== "clip") return "";
-    const url = strips[item.cutaway.assetId];
-    const clip = clipOf(edit, item.cutaway.assetId);
-    if (!url || !clip) return "";
-    return `background-image:url(${url});background-size:${clip.duration * pps}px 100%;background-position:${-item.trim * pps}px 0`;
-  }
-
   function titleBox(
     title: FootageEdit["titles"][number],
     current: Drag | null,
@@ -395,12 +519,38 @@
     return { left, width: boxWidth };
   }
 
-  function stripStyle(item: (typeof placed)[number]): string {
-    const url = strips[item.segment.assetId];
-    const clip = clipOf(edit, item.segment.assetId);
-    if (!url || !clip) return "";
-    return `background-image:url(${url});background-size:${clip.duration * pps}px 100%;background-position:${-item.segment.in * pps}px 0`;
-  }
+  /**
+   * A filmstrip drawn as frames at the clip's own shape, side by side, each
+   * showing the moment under it, so nothing is stretched (as in pro editors).
+   * Reactive, so it repaints once the strip loads and as the zoom changes.
+   */
+  $: filmstrip = (
+    assetId: string,
+    from: number,
+    width: number,
+    height: number,
+  ): Array<{ x: number; style: string }> => {
+    const url = strips[assetId];
+    const clip = clipOf(edit, assetId);
+    const count = $clipStatuses[assetId]?.stripFrames ?? 0;
+    if (!url || !clip || count < 1 || width <= 0) return [];
+    const aspect =
+      clip.width > 0 && clip.height > 0 ? clip.width / clip.height : 16 / 9;
+    const tile = Math.max(12, height * aspect);
+    const tiles: Array<{ x: number; style: string }> = [];
+    for (let x = 0; x < width && tiles.length < 400; x += tile) {
+      const at = from + (x + tile / 2) / pps;
+      const frame = Math.min(
+        count - 1,
+        Math.max(0, Math.floor((at / Math.max(0.01, clip.duration)) * count)),
+      );
+      tiles.push({
+        x,
+        style: `width:${tile}px;background-image:url(${url});background-size:${count * tile}px 100%;background-position:${-frame * tile}px 0`,
+      });
+    }
+    return tiles;
+  };
 
   // ---- commands -------------------------------------------------------------------------
 
@@ -460,11 +610,67 @@
     if (saved > 0.05) onChange(next, `Remove silences (−${saved.toFixed(1)}s)`);
   }
 
+  /** Frame-sized step for the arrow keys: one frame, or a second with Shift. */
+  const FRAME = 1 / 30;
+
+  // The editor's shortcuts work wherever focus is, except while typing or in a dialog.
   function keydown(event: KeyboardEvent): void {
-    const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable]")) return;
+    if (event.defaultPrevented || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
     const key = event.key.toLowerCase();
-    if ((event.ctrlKey || event.metaKey) && key === "z") {
+    const total = editDuration(edit);
+    if (key === " " && !event.ctrlKey && !event.metaKey) {
+      // A focused button would also "click" on Space; the shortcut wins.
+      event.preventDefault();
+      onTogglePlay();
+    } else if (
+      (key === "arrowleft" || key === "arrowright") &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !target?.closest?.(".me-stage")
+    ) {
+      event.preventDefault();
+      const step =
+        (event.shiftKey ? 1 : FRAME) * (key === "arrowleft" ? -1 : 1);
+      onSeek(Math.min(total, Math.max(0, time + step)));
+    } else if (
+      (key === "arrowup" || key === "arrowdown") &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !target?.closest?.(".me-stage")
+    ) {
+      // Jump between cuts, as in pro editors.
+      event.preventDefault();
+      const cuts = placed.map((item) => item.start);
+      if (key === "arrowup") {
+        const earlier = cuts.filter((cut) => cut < time - 0.05);
+        onSeek(earlier.length > 0 ? earlier[earlier.length - 1]! : 0);
+      } else {
+        const later = cuts.find((cut) => cut > time + 0.05);
+        onSeek(later ?? Math.max(0, total - 0.01));
+      }
+    } else if (
+      (key === "=" || key === "+") &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      void zoomTo(zoom * 1.5);
+    } else if (key === "-" && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      void zoomTo(zoom / 1.5);
+    } else if (key === "0" && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      zoom = 1;
+    } else if (key === "home") {
+      event.preventDefault();
+      onSeek(0);
+    } else if (key === "end") {
+      event.preventDefault();
+      onSeek(total);
+    } else if ((event.ctrlKey || event.metaKey) && key === "z") {
       event.preventDefault();
       if (event.shiftKey) onRedo();
       else onUndo();
@@ -481,12 +687,13 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
+<svelte:window on:keydown={keydown} />
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section
   class="fx-timeline"
   aria-label="Footage timeline"
   tabindex="0"
-  on:keydown={keydown}
   bind:clientWidth={width}
 >
   <div class="fx-timeline__bar">
@@ -522,7 +729,7 @@
         disabled={selectedSegments.length === 0 &&
           selectedTitles.length === 0 &&
           selectedCutaways.length === 0}
-        title="Delete what is selected (Del). Ctrl- or Shift-click to select several."
+        title="Delete what is selected (Del)"
         ><Trash2 size={15} /><span>Delete</span></button
       >
       <button
@@ -539,20 +746,57 @@
         title="Cut “um”, “uh”, “អឺ” and other hesitation words"
         ><Eraser size={15} /><span>Remove fillers</span></button
       >
+      {#if edit.captions.cues.length === 0}
+        <button
+          type="button"
+          class="fx-tool fx-tool--label"
+          on:click={autoCaption}
+          disabled={!canCaption}
+          title={canCaption
+            ? "Caption every word from what's said. Free: no AI, no credits"
+            : transcribing
+              ? "Listening to your clips… captions are ready in a moment"
+              : "Add a clip with speech to caption it"}
+          ><Captions size={15} /><span>Captions</span>
+          <span class="fx-lane-action__tag">Free</span></button
+        >
+      {/if}
     </div>
     <div class="fx-timeline__tools">
       <span class="fx-time">{format(time)} / {format(total)}</span>
       <button
         type="button"
         class="fx-tool"
-        on:click={() => (zoom = Math.max(0.5, zoom / 1.5))}
+        title="Zoom out (-)"
+        on:click={() => void zoomTo(zoom / 1.5)}
         aria-label="Zoom out"><ZoomOut size={15} /></button
+      >
+      <input
+        class="fx-zoom"
+        type="range"
+        min={Math.log(ZOOM_MIN)}
+        max={Math.log(ZOOM_MAX)}
+        step="0.01"
+        value={Math.log(zoom)}
+        aria-label="Timeline zoom"
+        title="Zoom (Ctrl+scroll)"
+        on:input={(event) =>
+          void zoomTo(Math.exp(Number(event.currentTarget.value)))}
+      />
+      <button
+        type="button"
+        class="fx-tool"
+        title="Zoom in (=)"
+        on:click={() => void zoomTo(zoom * 1.5)}
+        aria-label="Zoom in"><ZoomIn size={15} /></button
       >
       <button
         type="button"
         class="fx-tool"
-        on:click={() => (zoom = Math.min(12, zoom * 1.5))}
-        aria-label="Zoom in"><ZoomIn size={15} /></button
+        title="Fit the whole video (0)"
+        disabled={zoom === 1}
+        on:click={() => (zoom = 1)}
+        aria-label="Zoom to fit"><Maximize2 size={14} /></button
       >
     </div>
   </div>
@@ -564,6 +808,7 @@
     on:pointermove={move}
     on:pointerup={end}
     on:pointercancel={end}
+    on:wheel|nonpassive={wheel}
   >
     <div
       class="fx-timeline__content"
@@ -642,6 +887,21 @@
                 if (!additive) onSeek(cue.start + 0.001);
               }}><span class="fx-chip__text">{cue.cue.text}</span></button
             >
+          {:else}
+            {#if canCaption}
+              <button
+                type="button"
+                class="fx-lane-action"
+                title="Caption every word from what's said. Free, and editable after."
+                on:pointerdown|stopPropagation={() => undefined}
+                on:click={autoCaption}
+                ><Captions size={12} /> Add captions from speech
+                <span class="fx-lane-action__tag">Free</span></button
+              >
+            {:else if transcribing}
+              <span class="fx-empty">Listening to your clips for captions…</span
+              >
+            {/if}
           {/each}
         </div>
       </div>
@@ -660,7 +920,6 @@
               class:fx-selected={selectedIds.includes(item.cutaway.id)}
               style:left={`${box.left}px`}
               style:width={`${box.width}px`}
-              style={cutawayStrip(item)}
               title={`${cutawayName(item)}: covers the picture; the talk underneath keeps playing`}
               on:pointerdown={(event) =>
                 start(event, {
@@ -684,6 +943,13 @@
                     dx: 0,
                   })}
               ></span>
+              {#if !item.cutaway.kind || item.cutaway.kind === "clip"}
+                <span class="fx-strip" aria-hidden="true">
+                  {#each filmstrip(item.cutaway.assetId, item.trim, box.width, 22) as frame (frame.x)}
+                    <i style={`left:${frame.x}px;${frame.style}`}></i>
+                  {/each}
+                </span>
+              {/if}
               <span class="fx-chip__text">{cutawayName(item)}</span>
               <span
                 class="fx-handle fx-handle--out"
@@ -721,7 +987,6 @@
                 drag.id === item.segment.id}
               style:left={`${box.left}px`}
               style:width={`${box.width}px`}
-              style={stripStyle(item)}
               title={`${clip?.name ?? "Clip"} · ${item.segment.in.toFixed(1)}–${item.segment.out.toFixed(1)}s`}
               on:pointerdown={(event) =>
                 start(event, {
@@ -731,6 +996,17 @@
                   dx: 0,
                 })}
             >
+              {#if !item.segment.card}
+                {@const from =
+                  drag && drag.kind === "trim-in" && drag.id === item.segment.id
+                    ? item.segment.in + drag.dx / pps
+                    : item.segment.in}
+                <span class="fx-strip" aria-hidden="true">
+                  {#each filmstrip(item.segment.assetId, from, box.width, 54) as frame (frame.x)}
+                    <i style={`left:${frame.x}px;${frame.style}`}></i>
+                  {/each}
+                </span>
+              {/if}
               <span
                 class="fx-handle fx-handle--in"
                 role="slider"
@@ -778,7 +1054,7 @@
             </div>
           {:else}
             <span class="fx-empty"
-              >Add clips from the panel, or let Motify cut them for you.</span
+              >Drop clips here, or add them from the panel on the left.</span
             >
           {/each}
         </div>
@@ -804,11 +1080,18 @@
         </div>
       </div>
 
+      {#if snapLine !== null}
+        <span
+          class="fx-snapline"
+          style:left={`${LABEL + snapLine * pps}px`}
+          aria-hidden="true"
+        ></span>
+      {/if}
       <span
         class="fx-playhead"
         style:left={`${LABEL + time * pps}px`}
-        aria-hidden="true"
-      ></span>
+        aria-hidden="true"><span class="fx-playhead__head"></span></span
+      >
     </div>
   </div>
 </section>

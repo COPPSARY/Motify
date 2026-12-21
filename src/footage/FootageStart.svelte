@@ -1,11 +1,11 @@
 <script lang="ts">
   import PromptEnhanceButton from "../ui/prompt-assist/PromptEnhanceButton.svelte";
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import PickMenu from "../ui/cloud/PickMenu.svelte";
   import {
+    ArrowUp,
     ArrowLeft,
     ArrowRight,
-    ArrowUp,
     AudioLines,
     Camera,
     Check,
@@ -39,7 +39,6 @@
   import { thinkingLines } from "./thinking";
   import { CAPTION_LOOKS, captionLookJson } from "./presets";
   import {
-    RECIPES,
     VIDEO_TYPES,
     recipesFor,
     typeCaptions,
@@ -65,6 +64,12 @@
       clips: FootageClip[];
       localFiles?: Record<string, File>;
       brief: string;
+      /** Their own words, without what the page adds for the AI. */
+      said?: string;
+      /** The project's name, when the page knows a better one than their words. */
+      name?: string;
+      /** False opens the clips to edit by hand, with no AI cut. */
+      ai?: boolean;
       /** The length asked for; null lets the AI choose it. */
       seconds: number | null;
       format: FootageFormat;
@@ -91,13 +96,34 @@
   /** The Brand Kit in use, or null when none is on. */
   export let brandName: string | null = null;
   export let onBrandKit: () => void = () => undefined;
-  /** Opens the motion-graphic generator; null hides the link. */
   /** Words and pictures with no footage: made as a motion graphic instead of cut. */
   export let onGenerate:
     ((prompt: string, pictures: File[]) => void | Promise<void>) | null = null;
+  /** The balance cannot pay for an AI cut: Edit with AI opens the paywall instead. */
+  export let aiBlocked = false;
+  /** Shows the paywall; `byHand` opens the same clips in the editor, free, if they choose to. */
+  export let onNeedCredits: (byHand: () => void) => void = () => undefined;
+  /** What an AI cut costs, shown on its button. */
+  export let aiCredits = 10;
+  /** Opens the full list of their videos. */
+  export let onViewProjects: () => void = () => undefined;
+  /**
+   * How the welcome questions said they want to start, acted on once:
+   * "footage" opens the file picker, "empty" a blank editor, "recipe" scrolls
+   * to the recipes.
+   */
+  export let intent: "footage" | "empty" | "recipe" | null = null;
+  export let onIntentDone: () => void = () => undefined;
+  /** Words brought from the website's composer: put in the box, never sent for them. */
+  export let draft = "";
+  export let onDraftTaken: () => void = () => undefined;
 
   /** After send: which step the video is on, until the editor opens. */
   let step: "clips" | "cut" | "open" | null = null;
+  /** Whether the run under way asked the AI for the cut (the progress shows its step). */
+  let aiRun = false;
+  /** The kind of recipe shown; null shows them all. */
+  let recipesHead: HTMLElement;
 
   interface Item {
     key: string;
@@ -172,15 +198,8 @@
     },
   ] as Array<{ value: FootageFormat | "auto"; label: string; hint?: string }>;
 
-  /** Bumped whenever the recipe loops are re-cut, so browsers fetch the new ones. */
-  const REEL_VERSION = 6;
-  /** Each loop keeps the shape it was made in; anything not listed is vertical. */
-  const REEL_ASPECT: Record<string, string> = {
-    stack: "1 / 1",
-    launch: "16 / 9",
-    montage: "16 / 9",
-    screen: "16 / 9",
-  };
+  /** Bumped whenever the recipe loops are re-cut, so browsers fetch the new ones. Every loop is 3:4. */
+  const REEL_VERSION = 8;
 
   /**
    * Plays a card's loop while it is on screen. With reduced motion asked for, it
@@ -225,6 +244,11 @@
   let textarea: HTMLTextAreaElement;
   let items: Item[] = [];
   let brief = "";
+  $: if (draft) {
+    brief = draft;
+    onDraftTaken();
+    void tick().then(() => textarea?.focus());
+  }
   /** "auto" takes the shape the video type is usually cut in. */
   let shape: FootageFormat | "auto" = "auto";
   let captionLanguage = "auto";
@@ -236,7 +260,6 @@
   let stage: "compose" | "captions" = "compose";
   let error = "";
   let dragDepth = 0;
-  let tab: "recipes" | "projects" = "recipes";
   /** The kind of video chosen on this page; it starts as the one they told us. */
   let chosenType: VideoType | null = videoType;
   // The welcome questions may answer after this page has drawn.
@@ -250,16 +273,27 @@
   }
 
   $: firstName = userName.trim().split(/\s+/)[0] ?? "";
-  $: headline =
-    chosenType && chosenType !== "other"
-      ? (firstName ? $t.home.title : $t.home.titleAnon)
-          .replace("{type}", $t.home.nouns[chosenType] ?? "")
-          .replace("{name}", firstName)
-      : (firstName ? $t.home.titleAny : $t.home.titleAnyAnon).replace(
-          "{name}",
-          firstName,
-        );
-  $: shelves = recipesFor(chosenType);
+  $: words = $t.home.start;
+  $: headline = (firstName ? words.title : words.titleAnon).replace(
+    "{name}",
+    firstName,
+  );
+  // The chosen type's recipes come first; the rest follow.
+  $: shownRecipes = [
+    ...recipesFor(chosenType).mine,
+    ...recipesFor(chosenType).more,
+  ];
+
+  // The welcome questions' "how do you want to start", acted on once the page is up.
+  $: if (intent && workspaceId) {
+    const asked = intent;
+    onIntentDone();
+    setTimeout(() => {
+      if (asked === "footage") fileInput?.click();
+      else if (asked === "empty") void startEmpty();
+      else showRecipes();
+    }, 60);
+  }
   $: format =
     shape === "auto" ? (recipe?.format ?? typeFormat(chosenType)) : shape;
 
@@ -281,7 +315,11 @@
   $: canCreate = ready.length > 0 && !uploading && !creating && !enhancingBrief;
   /** No footage given: the send makes a motion graphic from the words and pictures. */
   $: hasFootage = items.some((item) => !item.image);
-  $: animating = !hasFootage && Boolean(onGenerate);
+  // Words or pictures with no footage are animated; with nothing in yet, the page asks for footage.
+  $: animating =
+    !hasFootage &&
+    Boolean(onGenerate) &&
+    (brief.trim() !== "" || pictures.length > 0);
   $: canSend = animating
     ? !uploading &&
       !enhancingBrief &&
@@ -449,10 +487,90 @@
     if (captionLanguage === "none") captionLanguage = "auto";
   }
 
-  async function make(): Promise<void> {
+  /** The AI cut, after the caption look is picked; short of credits, the paywall first. */
+  function editWithAi(): void {
+    if (animating) {
+      create();
+      return;
+    }
+    if (!workspaceId) {
+      onSignIn();
+      return;
+    }
+    if (ready.length === 0) {
+      if (!uploading) fileInput?.click();
+      return;
+    }
+    if (aiBlocked) {
+      onNeedCredits(() => void make(false));
+      return;
+    }
+    create();
+  }
+
+  /** The clips, straight into the editor to cut by hand: free, no AI. */
+  function openByHand(): void {
+    if (!workspaceId) {
+      onSignIn();
+      return;
+    }
+    if (ready.length === 0) {
+      if (!uploading) fileInput?.click();
+      return;
+    }
+    void make(false);
+  }
+
+  /** A blank editor, clips dragged in later. */
+  async function startEmpty(): Promise<void> {
+    if (!workspaceId) {
+      onSignIn();
+      return;
+    }
+    if (creating) return;
+    creating = true;
+    aiRun = false;
+    error = "";
+    try {
+      await onCreate(
+        {
+          clips: [],
+          brief: "",
+          said: "",
+          name: "Untitled video",
+          ai: false,
+          seconds: null,
+          format,
+          captionLanguage,
+          music: false,
+          voiceover: false,
+          pictures: [],
+          ...(captionStyle
+            ? { captionLook: captionLookJson(captionStyle) }
+            : {}),
+        },
+        (next) => (step = next),
+      );
+    } catch (failure) {
+      error =
+        failure instanceof Error
+          ? failure.message
+          : "The editor could not be opened.";
+    } finally {
+      creating = false;
+      step = null;
+    }
+  }
+
+  function showRecipes(): void {
+    recipesHead?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function make(ai = true): Promise<void> {
     if (!canCreate) return;
     stage = "compose";
     creating = true;
+    aiRun = ai;
     error = "";
     try {
       const localFiles = Object.fromEntries(
@@ -467,6 +585,11 @@
         {
           clips: ready,
           brief: `${typeLine}${brief}`.trim(),
+          said: brief.trim(),
+          ...(recipe
+            ? { name: $t.home.recipesList[recipe.id]?.title ?? "" }
+            : {}),
+          ai,
           // The AI always picks the length the footage needs; music and voice-over are not offered yet.
           seconds: null,
           format,
@@ -552,7 +675,7 @@
 <section class="eh" aria-labelledby="eh-title">
   <div class="eh-hero">
     <h1 id="eh-title">{headline}</h1>
-    <p class="eh-lead">{$t.home.lead}</p>
+    <p class="eh-lead">{words.lead}</p>
 
     {#if stage === "captions"}
       <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
@@ -648,7 +771,7 @@
           <button
             type="button"
             class="eh-upload"
-            title={$t.home.upload}
+            title={`${$t.home.upload} · ${$t.home.uploadLimit.replace("{mb}", String(Math.round(maxVideoBytes / 1_000_000)))}`}
             aria-label={$t.home.upload}
             on:click={() => (workspaceId ? fileInput.click() : onSignIn())}
           >
@@ -752,7 +875,7 @@
             aria-label={$t.home.send}
             title={animating ? $t.home.sendAnimate : $t.home.send}
             disabled={(workspaceId !== "" && !canSend) || Boolean(step)}
-            on:click={create}
+            on:click={editWithAi}
           >
             {#if creating || uploading}<Loader2
                 size={16}
@@ -789,36 +912,16 @@
       </div>
     {/if}
 
-    <div
-      class="eh-types"
-      hidden={stage === "captions"}
-      role="group"
-      aria-label={$t.home.recipes}
-    >
-      {#each VIDEO_TYPES as type (type)}
-        {@const Icon = TYPE_ICONS[type]}
-        <button
-          type="button"
-          class="eh-type"
-          class:is-on={chosenType === type}
-          aria-pressed={chosenType === type}
-          on:click={() => pickType(type)}
-        >
-          <Icon size={14} aria-hidden="true" />
-          {$t.onboard.types[type]}
-        </button>
-      {/each}
-    </div>
-
     {#if error}<p class="eh-error" role="alert">{error}</p>{/if}
     {#if animating && !error && stage === "compose" && brief.trim()}
       <p class="eh-note eh-note--animate">
         <Sparkles size={13} aria-hidden="true" />
         {$t.home.animateNote}
       </p>
-    {/if}
-    {#if !step && ready.length > 0}
-      <p class="eh-note">{$t.home.cost}</p>
+    {:else if !step && ready.length > 0 && stage === "compose"}
+      <p class="eh-note">
+        {words.costNote.replace("{n}", String(aiCredits))}
+      </p>
     {/if}
 
     {#if step}
@@ -826,41 +929,45 @@
         (clip) => $clipStatuses[clip.assetId]?.status === "ready",
       ).length}
       <ol class="eh-progress" role="status" aria-live="polite">
-        <li class:is-done={step !== "clips"} class:is-now={step === "clips"}>
-          <span class="eh-dot"
-            >{#if step !== "clips"}<Check size={12} />{:else}<Loader2
-                size={12}
-                class="fx-spin"
-              />{/if}</span
-          >
-          <span
-            ><strong>Getting your clips ready</strong><small
-              >{preparedCount}/{ready.length} prepared · Motify watches and listens
-              to each one</small
-            ></span
-          >
-        </li>
-        <li class:is-done={step === "open"} class:is-now={step === "cut"}>
-          <span class="eh-dot"
-            >{#if step === "open"}<Check
-                size={12}
-              />{:else if step === "cut"}<Loader2
-                size={12}
-                class="fx-spin"
-              />{/if}</span
-          >
-          <span
-            ><strong>Cutting your video</strong><small
-              >Picking the best moments, captions, transitions and graphics</small
-            >{#if step === "cut"}<FootageThinking
-                inline
-                lines={thinkingLines(
-                  ready.map((clip) => $clipStatuses[clip.assetId]),
-                  "cut",
-                )}
-              />{/if}</span
-          >
-        </li>
+        {#if ready.length > 0}
+          <li class:is-done={step !== "clips"} class:is-now={step === "clips"}>
+            <span class="eh-dot"
+              >{#if step !== "clips"}<Check size={12} />{:else}<Loader2
+                  size={12}
+                  class="fx-spin"
+                />{/if}</span
+            >
+            <span
+              ><strong>{words.stepClips}</strong><small
+                >{words.stepClipsSub
+                  .replace("{done}", String(preparedCount))
+                  .replace("{total}", String(ready.length))}</small
+              ></span
+            >
+          </li>
+        {/if}
+        {#if aiRun}
+          <li class:is-done={step === "open"} class:is-now={step === "cut"}>
+            <span class="eh-dot"
+              >{#if step === "open"}<Check
+                  size={12}
+                />{:else if step === "cut"}<Loader2
+                  size={12}
+                  class="fx-spin"
+                />{/if}</span
+            >
+            <span
+              ><strong>{words.stepCut}</strong><small>{words.stepCutSub}</small
+              >{#if step === "cut"}<FootageThinking
+                  inline
+                  lines={thinkingLines(
+                    ready.map((clip) => $clipStatuses[clip.assetId]),
+                    "cut",
+                  )}
+                />{/if}</span
+            >
+          </li>
+        {/if}
         <li class:is-now={step === "open"}>
           <span class="eh-dot"
             >{#if step === "open"}<Loader2
@@ -869,12 +976,47 @@
               />{/if}</span
           >
           <span
-            ><strong>Opening the editor</strong><small
-              >You can change anything from there</small
+            ><strong>{words.stepOpen}</strong><small>{words.stepOpenSub}</small
             ></span
           >
         </li>
       </ol>
+    {:else if stage === "compose"}
+      <div class="eh-types" role="group" aria-label={$t.home.recipes}>
+        {#each VIDEO_TYPES as type (type)}
+          {@const Icon = TYPE_ICONS[type]}
+          <button
+            type="button"
+            class="eh-type"
+            class:is-on={chosenType === type}
+            aria-pressed={chosenType === type}
+            on:click={() => pickType(type)}
+          >
+            <Icon size={14} aria-hidden="true" />
+            {$t.onboard.types[type]}
+          </button>
+        {/each}
+      </div>
+      <!-- The way in without AI or a prompt: quiet, but always there. -->
+      <p class="eh-alt">
+        {#if ready.length > 0}
+          <button
+            type="button"
+            class="eh-link"
+            disabled={creating || !canCreate}
+            on:click={openByHand}>{words.openEditor}</button
+          >
+          <span>· {words.openEditorHint}</span>
+        {:else}
+          <button
+            type="button"
+            class="eh-link"
+            disabled={creating}
+            on:click={() => void startEmpty()}>{words.emptyTitle}</button
+          >
+          <span>· {words.emptyHint}</span>
+        {/if}
+      </p>
     {/if}
 
     {#if !workspaceId}
@@ -887,93 +1029,22 @@
   </div>
 
   <div class="eh-shelf">
-    <div class="eh-shelf__head">
-      <div class="eh-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "recipes"}
-          class:is-on={tab === "recipes"}
-          on:click={() => (tab = "recipes")}>{$t.home.recipes}</button
-        >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "projects"}
-          class:is-on={tab === "projects"}
-          on:click={() => (tab = "projects")}>{$t.home.projects}</button
+    {#if projects.length > 0}
+      <div class="eh-row-head">
+        <h2 class="eh-shelf__title">{words.recent}</h2>
+        <button type="button" class="eh-link" on:click={onViewProjects}
+          >{words.viewAll}</button
         >
       </div>
-    </div>
-
-    {#if tab === "recipes"}
-      {#each shelves.mine.length > 0 ? [{ title: $t.home.remix.replace("{type}", $t.home.plurals[chosenType ?? "other"] ?? ""), list: shelves.mine, upload: true }, { title: $t.home.remixMore, list: shelves.more, upload: false }] : [{ title: $t.home.remixMore, list: RECIPES, upload: true }] as shelf (shelf.title)}
-        <h2 class="eh-shelf__title">{shelf.title}</h2>
-        <div class="eh-grid">
-          {#if shelf.upload}
-            <button
-              type="button"
-              class="eh-card eh-card--upload"
-              on:click={() => (workspaceId ? fileInput.click() : onSignIn())}
-            >
-              <span class="eh-card__art">
-                <span class="eh-ghost"></span>
-                <span class="eh-upload-icon"><Upload size={16} /></span>
-                <span class="eh-ghost"></span>
-              </span>
-              <span class="eh-card__label">{$t.home.uploadReference}</span>
-            </button>
-          {/if}
-          {#each shelf.list as item (item.id)}
-            {@const copy = $t.home.recipesList[item.id]}
-            <button
-              type="button"
-              class="eh-card"
-              class:is-on={recipe?.id === item.id}
-              aria-pressed={recipe?.id === item.id}
-              on:click={() => pickRecipe(item)}
-            >
-              <span
-                class="eh-card__art eh-art"
-                aria-hidden="true"
-                style:aspect-ratio={REEL_ASPECT[item.look] ?? "9 / 16"}
-              >
-                <img
-                  class="eh-reel"
-                  src={`/recipes/${item.look}.jpg?v=${REEL_VERSION}`}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                />
-                <video
-                  class="eh-reel eh-reel--motion"
-                  src={`/recipes/${item.look}.mp4?v=${REEL_VERSION}`}
-                  muted
-                  loop
-                  playsinline
-                  preload="none"
-                  use:reel
-                ></video>
-              </span>
-              <span class="eh-card__label">{copy?.title ?? item.id}</span>
-              <span class="eh-card__hint">{copy?.hint ?? ""}</span>
-            </button>
-          {/each}
-        </div>
-      {/each}
-    {:else}
-      <div class="eh-grid eh-grid--projects">
-        {#each projects as project (project.id)}
+      <div class="eh-recents">
+        {#each projects.slice(0, 4) as project (project.id)}
           <button
             type="button"
-            class="eh-project"
+            class="eh-recent"
             aria-label={$t.home.openProject.replace("{name}", project.name)}
             on:click={() => onOpenProject(project.id)}
           >
-            <span
-              class="eh-project__cover"
-              style:aspect-ratio={`${project.width || 9} / ${project.height || 16}`}
-            >
+            <span class="eh-recent__cover">
               <span class="eh-project__letter"
                 >{project.name.trim().charAt(0).toUpperCase() || "M"}</span
               >
@@ -982,16 +1053,61 @@
                   alt=""
                 />{/if}
             </span>
-            <span class="eh-card__label">{project.name}</span>
-            <span class="eh-card__hint">{ago(project.updatedAt)}</span>
+            <span class="eh-recent__text">
+              <span class="eh-card__label">{project.name}</span>
+              <span class="eh-card__hint">{ago(project.updatedAt)}</span>
+            </span>
           </button>
-        {:else}
-          <p class="eh-empty">
-            {projectsLoaded ? $t.home.noProjects : "…"}
-          </p>
         {/each}
       </div>
+    {:else if !projectsLoaded && workspaceId}
+      <div class="eh-recents" aria-hidden="true">
+        {#each [0, 1, 2] as ghost (ghost)}<span
+            class="eh-recent eh-recent--ghost"
+          ></span>{/each}
+      </div>
     {/if}
+
+    <div class="eh-row-head" bind:this={recipesHead}>
+      <div>
+        <h2 class="eh-shelf__title">{words.recipesTitle}</h2>
+        <p class="eh-shelf__lead">{words.recipesLead}</p>
+      </div>
+    </div>
+    <div class="eh-grid">
+      {#each shownRecipes as item (item.id)}
+        {@const copy = $t.home.recipesList[item.id]}
+        <button
+          type="button"
+          class="eh-card"
+          class:is-on={recipe?.id === item.id}
+          aria-pressed={recipe?.id === item.id}
+          on:click={() => pickRecipe(item)}
+        >
+          <span class="eh-card__art eh-art" aria-hidden="true">
+            <img
+              class="eh-reel"
+              src={`/recipes/${item.look}.jpg?v=${REEL_VERSION}`}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+            <video
+              class="eh-reel eh-reel--motion"
+              src={`/recipes/${item.look}.mp4?v=${REEL_VERSION}`}
+              muted
+              loop
+              playsinline
+              preload="none"
+              use:reel
+            ></video>
+            <span class="eh-card__use">{words.recipeTitle}</span>
+          </span>
+          <span class="eh-card__label">{copy?.title ?? item.id}</span>
+          <span class="eh-card__hint">{copy?.hint ?? ""}</span>
+        </button>
+      {/each}
+    </div>
   </div>
 </section>
 
@@ -1098,13 +1214,6 @@
     overflow: hidden;
     border-radius: 10px;
     background: #000;
-    animation: eh-pop 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  }
-  @keyframes eh-pop {
-    from {
-      opacity: 0;
-      transform: scale(0.8);
-    }
   }
   .eh-clip img,
   .eh-clip video {
@@ -1215,6 +1324,7 @@
   .eh-spacer {
     flex: 1;
   }
+
   .eh-send {
     display: grid;
     place-items: center;
@@ -1230,37 +1340,29 @@
       transform 120ms ease,
       opacity 120ms ease;
   }
-  .eh-send:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
+
   .eh-send:disabled {
     opacity: 0.35;
     cursor: not-allowed;
   }
 
-  .eh-dropzone {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    border-radius: 16px;
-    background: rgba(15, 15, 16, 0.88);
-    color: var(--eh-text);
-    font-size: 14px;
-    pointer-events: none;
-  }
-
   .eh-types {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-wrap: nowrap;
     gap: 8px;
-    width: min(760px, 100%);
-    margin-top: 16px;
+    width: min(680px, 100%);
+    margin-top: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 92%, transparent);
   }
+  .eh-types::-webkit-scrollbar {
+    display: none;
+  }
+  .eh-types .eh-type {
+    flex: none;
+  }
+
   .eh-type {
     display: inline-flex;
     align-items: center;
@@ -1279,23 +1381,62 @@
       color 140ms ease,
       transform 140ms ease;
   }
+
   .eh-type :global(svg) {
     color: #8b8b92;
   }
+
   .eh-type:hover {
     background: #222225;
     color: #fff;
   }
+
   .eh-type:active {
     transform: scale(0.97);
   }
+
   .eh-type.is-on {
     background: #f4f4f5;
     border-color: #f4f4f5;
     color: #0b0b0c;
   }
+
   .eh-type.is-on :global(svg) {
     color: #0b0b0c;
+  }
+
+  .eh-alt {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    margin: 14px 0 0;
+    color: var(--eh-soft);
+    font-size: 12.5px;
+  }
+  .eh-alt .eh-link {
+    padding: 4px 6px;
+    color: var(--eh-text);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.25);
+    text-underline-offset: 3px;
+  }
+
+  .eh-dropzone {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 16px;
+    background: rgba(15, 15, 16, 0.88);
+    color: var(--eh-text);
+    font-size: 14px;
+    pointer-events: none;
   }
 
   .eh-error {
@@ -1393,29 +1534,6 @@
     gap: 12px;
     flex-wrap: wrap;
   }
-  .eh-tabs {
-    display: inline-flex;
-    padding: 3px;
-    border: 1px solid var(--eh-line);
-    border-radius: 10px;
-    background: #1a1a1c;
-  }
-  .eh-tabs button {
-    height: 30px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 7px;
-    background: none;
-    color: var(--eh-soft);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .eh-tabs button.is-on {
-    background: #f4f4f5;
-    color: #0b0b0c;
-  }
   .eh-shelf__title {
     margin: 28px 0 14px;
     font-size: 16px;
@@ -1425,19 +1543,8 @@
 
   .eh-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-    gap: 16px;
-  }
-  /* Recipes keep their videos' shapes, so they stack as a masonry. */
-  .eh-grid:not(.eh-grid--projects) {
-    display: block;
-    columns: 168px;
-    column-gap: 16px;
-  }
-  .eh-grid:not(.eh-grid--projects) > .eh-card {
-    width: 100%;
-    margin-bottom: 18px;
-    break-inside: avoid;
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 20px 16px;
   }
 
   .eh-card {
@@ -1469,7 +1576,6 @@
   }
   .eh-card:hover .eh-card__art,
   .eh-card:focus-visible .eh-card__art {
-    transform: translateY(-3px);
     border-color: rgba(255, 255, 255, 0.18);
     box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.9);
   }
@@ -1494,36 +1600,6 @@
     -webkit-box-orient: vertical;
   }
 
-  .eh-card--upload .eh-card__art {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    border-style: dashed;
-    border-color: rgba(255, 255, 255, 0.16);
-    background: transparent;
-  }
-  .eh-card--upload .eh-card__label {
-    text-align: center;
-    font-weight: 500;
-  }
-  .eh-ghost {
-    width: 26px;
-    height: 44px;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.04);
-  }
-  .eh-upload-icon {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border: 1px solid var(--eh-line);
-    border-radius: 9px;
-    background: #1a1a1c;
-    color: var(--eh-soft);
-  }
-
   /* Recipe previews: each card plays a short edit made in its recipe's style. */
   .eh-art {
     background: #141416;
@@ -1544,22 +1620,6 @@
     opacity: 1;
   }
 
-  .eh-grid--projects {
-    margin-top: 24px;
-  }
-  .eh-project {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--eh-text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
   .eh-project__cover {
     position: relative;
     display: grid;
@@ -1574,32 +1634,10 @@
       transform 200ms ease,
       border-color 200ms ease;
   }
-  .eh-project:hover .eh-project__cover {
-    transform: translateY(-3px);
-    border-color: rgba(255, 255, 255, 0.18);
-  }
   .eh-project__letter {
     font-family: "Fraunces Variable", "Fraunces", serif;
     font-size: 40px;
     color: rgba(255, 255, 255, 0.25);
-  }
-  .eh-project__cover img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0;
-    transition: opacity 200ms ease;
-  }
-  .eh-project__cover img:global(.is-loaded) {
-    opacity: 1;
-  }
-  .eh-empty {
-    grid-column: 1 / -1;
-    margin: 20px 0;
-    color: var(--eh-soft);
-    font-size: 13.5px;
   }
 
   @media (max-width: 640px) {
@@ -1613,6 +1651,160 @@
     .eh-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
+    }
+  }
+
+  /* ------------------------------------------------ the shelf: recents, recipes */
+  .eh-row-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 14px;
+    scroll-margin-top: 24px;
+  }
+  .eh-row-head + .eh-recents {
+    margin-bottom: 34px;
+  }
+  .eh-row-head .eh-shelf__title {
+    margin: 0;
+  }
+  .eh-shelf__lead {
+    margin: 4px 0 0;
+    color: var(--eh-soft);
+    font-size: 13px;
+  }
+  .eh-recents {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .eh-recent {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid var(--eh-line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--eh-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background 140ms ease,
+      border-color 140ms ease;
+  }
+  .eh-recent:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.045);
+  }
+  .eh-recent--ghost {
+    height: 66px;
+    cursor: default;
+    animation: eh-pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes eh-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  .eh-recent__cover {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 64px;
+    height: 48px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: linear-gradient(160deg, #26262b, #151517);
+  }
+  .eh-recent__cover .eh-project__letter {
+    font-size: 22px;
+  }
+  .eh-recent__cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  .eh-recent__cover img:global(.is-loaded) {
+    opacity: 1;
+  }
+  .eh-recent__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .eh-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .eh-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border: 1px solid var(--eh-line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--eh-soft);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background 120ms ease,
+      color 120ms ease,
+      border-color 120ms ease;
+  }
+  .eh-filter:hover {
+    color: var(--eh-text);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .eh-filter.is-on {
+    border-color: #f4f4f5;
+    background: #f4f4f5;
+    color: #0b0b0c;
+  }
+  .eh-card__use {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    padding: 7px 0;
+    border-radius: 8px;
+    background: rgba(244, 244, 245, 0.95);
+    color: #0b0b0c;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity 160ms ease,
+      transform 160ms ease;
+  }
+  .eh-card:hover .eh-card__use,
+  .eh-card:focus-visible .eh-card__use {
+    opacity: 1;
+    transform: none;
+  }
+  @media (max-width: 640px) {
+    .eh-tool__label {
+      display: none;
+    }
+    .eh-tools {
+      gap: 2px;
     }
   }
 
@@ -1685,9 +1877,6 @@
     transition:
       outline-color 0.15s,
       transform 0.2s;
-  }
-  .eh-look:hover .eh-look__frame {
-    transform: translateY(-2px);
   }
   .eh-look.is-on .eh-look__frame {
     outline-color: #fff;
@@ -1863,9 +2052,6 @@
   .eh-step__make:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .eh-types[hidden] {
-    display: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

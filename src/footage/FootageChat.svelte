@@ -78,18 +78,30 @@
   let draft = "";
   let input: HTMLTextAreaElement;
   let list: HTMLDivElement;
-  let recutOpen = !hasCut;
+  let recutOpen = !hasCut && clipCount > 0;
+  /** Once they open or close the cut card themselves, it stays how they left it. */
+  let recutTouched = false;
+  // The cut card appears on its own once there are clips to cut, never in an empty editor.
+  $: if (!recutTouched) recutOpen = !hasCut && clipCount > 0;
   let recutBrief = brief;
   let captionLanguage = "auto";
 
-  const SUGGESTIONS = [
-    "Make the intro shorter",
-    "Use the best product shots first",
-    "Make it more energetic",
-    "Add English under the Khmer captions",
-    "Remove the first five seconds",
-    "End with: order on Telegram",
+  // What people most often ask next, for one clip or for several.
+  const ONE_CLIP = [
+    "Cut the pauses and filler words",
+    "Add a hook title in the first two seconds",
+    "Keep it under 30 seconds",
+    "Add B-roll where I mention something",
+    "End with a call to action",
   ];
+  const MANY_CLIPS = [
+    "Pick the best take of each line",
+    "Open with the strongest shot",
+    "Make it faster and more energetic",
+    "Cut the pauses and filler words",
+    "End with a call to action",
+  ];
+  $: SUGGESTIONS = clipCount > 1 ? MANY_CLIPS : ONE_CLIP;
 
   // New messages scroll into view, as in Tiffy.
   $: if (list && (messages.length || busy))
@@ -241,8 +253,10 @@
         class:is-open={recutOpen}
         aria-pressed={recutOpen}
         title={hasCut ? "Re-cut from a brief" : "Cut my video"}
-        on:click={() => (recutOpen = !recutOpen)}
-        ><Clapperboard size={16} /></button
+        on:click={() => {
+          recutTouched = true;
+          recutOpen = !recutOpen;
+        }}><Clapperboard size={16} /></button
       >
     </header>
 
@@ -310,7 +324,12 @@
     {/if}
 
     <div class="ai-chat-messages" aria-live="polite" bind:this={list}>
-      {#if messages.length === 0}
+      {#if messages.length === 0 && clipCount === 0}
+        <div class="ai-chat-message assistant">
+          Add clips and I can cut them for you: pick the best takes, drop the
+          silences and caption every word. Or edit by hand; that’s always free.
+        </div>
+      {:else if messages.length === 0}
         <div class="ai-chat-message assistant">
           Tell me what to change in your video: what to cut, which shots to use,
           the pace, the captions or the titles. You can also trim, split and

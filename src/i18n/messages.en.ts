@@ -401,12 +401,28 @@ export const en = {
       role: "Now, about you",
       make: "It all comes together, {name}",
       makeAnon: "It all comes together",
+      start: "Last one",
     },
     titles: {
       source: "How did you hear about us?",
       role: "What best describes you?",
       make: "What should we make today?",
+      start: "How do you want to start?",
     },
+    starts: {
+      footage: {
+        title: "I have footage",
+        hint: "Upload your clips. Edit them yourself, or let the AI cut them.",
+      },
+      empty: {
+        title: "Open an empty editor",
+        hint: "Look around first and drag clips in when you’re ready.",
+      },
+      recipe: {
+        title: "Show me what it can do",
+        hint: "Browse recipes: proven edits you can remix with your clips.",
+      },
+    } as Record<string, { title: string; hint: string }>,
     sources: {
       social: "Social media",
       tiktok: "TikTok",
@@ -459,6 +475,8 @@ export const en = {
     } as Record<string, string>,
     placeholder: "Describe your video, upload footage or add pictures…",
     upload: "Upload footage",
+    /** Under the upload tile and in its tooltip; {mb} is the account's limit. */
+    uploadLimit: "MP4, MOV or WebM, up to {mb} MB each",
     addPictures: "Add pictures",
     brandKit: "Brand kit",
     shape: "Shape",
@@ -532,6 +550,45 @@ export const en = {
     openProject: "Open {name}",
     generate: "Generate a motion graphic instead",
     signIn: "Sign in to upload your footage.",
+    start: {
+      title: "What are we editing today, {name}?",
+      titleAnon: "What are we editing today?",
+      lead: "Drop in your footage. Edit it yourself, or let the AI make the first cut.",
+      dropTitle: "Drop your videos here",
+      browse: "or browse files",
+      dropMeta: "MP4, MOV or WebM · up to {mb} MB each",
+      addMore: "Add more",
+      prompt:
+        "Tell the AI what to make (optional): a 30-second TikTok, cut my pauses, bold captions…",
+      promptIdea:
+        "Describe an idea and the AI animates it as a motion graphic…",
+      openEditor: "Open in editor",
+      openEditorHint: "Free",
+      editWithAi: "Edit with AI",
+      animate: "Animate it",
+      credits: "{n} credits",
+      costNote:
+        "The AI cut takes about a minute and costs {n} credits. Editing by hand is always free.",
+      emptyTitle: "Start empty",
+      emptyHint: "A blank editor. Drag clips in when you’re ready.",
+      animateTitle: "Animate an idea",
+      animateHint: "Words and pictures, made into a motion graphic.",
+      recipeTitle: "Remix a recipe",
+      recipeHint: "Pick a style that works, then add your clips.",
+      recent: "Jump back in",
+      viewAll: "View all",
+      all: "All",
+      recipesTitle: "Recipes",
+      recipesLead:
+        "Proven edits. Pick one, add your clips, and the AI cuts yours the same way.",
+      stepClips: "Getting your clips ready",
+      stepClipsSub: "{done}/{total} prepared · reading what’s said in each",
+      stepCut: "Cutting your video",
+      stepCutSub:
+        "Picking the best moments, captions, transitions and graphics",
+      stepOpen: "Opening the editor",
+      stepOpenSub: "You can change anything from there",
+    },
     recipesList: {
       "stacked-talk": {
         title: "Stacked captions",
@@ -613,6 +670,12 @@ export const en = {
   },
 
   editor: {
+    emptyTitle: "Drop your clips here",
+    emptyHint: "or click to browse. Everything you do by hand is free.",
+    emptyMeta: "MP4, MOV, WebM or pictures · up to {mb} MB each",
+    dropTitle: "Drop to add to your video",
+    dropHint:
+      "Clips go to the end of the timeline; pictures land at the playhead.",
     controlsAria: "Editor controls",
     presets: "Presets",
     assets: "Assets",

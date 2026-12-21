@@ -12,8 +12,24 @@ import type {
  * messages (onboard.*), keyed by these ids.
  */
 
-export type WelcomeStep = "source" | "role" | "make";
-export const WELCOME_STEPS: readonly WelcomeStep[] = ["source", "role", "make"];
+export type WelcomeStep = "source" | "role" | "make" | "start";
+export const WELCOME_STEPS: readonly WelcomeStep[] = [
+  "source",
+  "role",
+  "make",
+  "start",
+];
+
+/**
+ * How they want to start, asked last, so nobody is pushed into writing a
+ * prompt: with their own footage, in an empty editor, or from a recipe.
+ */
+export type WelcomeStart = "footage" | "empty" | "recipe";
+export const START_CHOICES: readonly WelcomeChoice<WelcomeStart>[] = [
+  { id: "footage", icon: "upload" },
+  { id: "empty", icon: "film" },
+  { id: "recipe", icon: "grid" },
+];
 
 /** Lucide icon names; WelcomeFlow maps each to its component. */
 export type WelcomeIcon =
@@ -37,7 +53,9 @@ export type WelcomeIcon =
   | "monitor"
   | "camera"
   | "clapper"
-  | "wave";
+  | "wave"
+  | "upload"
+  | "film";
 
 export interface WelcomeChoice<Id extends string> {
   readonly id: Id;
@@ -83,6 +101,8 @@ export interface WelcomeAnswers {
   source: OnboardingSource | null;
   role: OnboardingRole | null;
   videoType: OnboardingVideoType;
+  /** How they want to start; null when they skipped past it. */
+  start: WelcomeStart | null;
 }
 
 /** What goes on the account: the answers, with anything left blank left out. */
@@ -103,9 +123,11 @@ export function stepAnswered(
     source: OnboardingSource | null;
     role: OnboardingRole | null;
     videoType: OnboardingVideoType | null;
+    start?: WelcomeStart | null;
   },
 ): boolean {
   if (step === "source") return answers.source !== null;
   if (step === "role") return answers.role !== null;
+  if (step === "start") return (answers.start ?? null) !== null;
   return answers.videoType !== null;
 }

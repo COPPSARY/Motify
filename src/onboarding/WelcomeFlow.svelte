@@ -22,8 +22,10 @@
     Sparkles,
     SquareStack,
     AudioLines,
+    Upload,
     Users,
     Video,
+    Film,
   } from "lucide-svelte";
   import { t } from "../i18n";
   import type {
@@ -33,12 +35,14 @@
   } from "../api/onboarding";
   import {
     SOURCE_CHOICES,
+    START_CHOICES,
     VIDEO_TYPE_CHOICES,
     WELCOME_ROLES,
     WELCOME_STEPS,
     stepAnswered,
     type WelcomeAnswers,
     type WelcomeIcon,
+    type WelcomeStart,
   } from "./welcome";
 
   /**
@@ -76,17 +80,20 @@
     camera: Video,
     clapper: Clapperboard,
     wave: AudioLines,
+    upload: Upload,
+    film: Film,
   };
 
   let step = 0;
   let source: OnboardingSource | null = null;
   let role: OnboardingRole | null = null;
   let videoType: OnboardingVideoType | null = null;
+  let start: WelcomeStart | null = null;
   let heading: HTMLHeadingElement | undefined;
 
   $: current = WELCOME_STEPS[step]!;
   $: last = step === WELCOME_STEPS.length - 1;
-  $: ready = stepAnswered(current, { source, role, videoType });
+  $: ready = stepAnswered(current, { source, role, videoType, start });
   $: firstName = name.trim().split(/\s+/)[0] ?? "";
 
   $: choices =
@@ -94,19 +101,34 @@
       ? SOURCE_CHOICES.map((choice) => ({
           ...choice,
           label: $t.onboard.sources[choice.id] ?? choice.id,
+          hint: "",
         }))
       : current === "role"
         ? WELCOME_ROLES.map((choice) => ({
             ...choice,
             label: $t.onboard.roles[choice.id] ?? choice.id,
+            hint: "",
           }))
-        : VIDEO_TYPE_CHOICES.map((choice) => ({
-            ...choice,
-            label: $t.onboard.types[choice.id] ?? choice.id,
-          }));
+        : current === "start"
+          ? START_CHOICES.map((choice) => ({
+              ...choice,
+              label: $t.onboard.starts[choice.id]?.title ?? choice.id,
+              hint: $t.onboard.starts[choice.id]?.hint ?? "",
+            }))
+          : VIDEO_TYPE_CHOICES.map((choice) => ({
+              ...choice,
+              label: $t.onboard.types[choice.id] ?? choice.id,
+              hint: "",
+            }));
 
   $: chosen =
-    current === "source" ? source : current === "role" ? role : videoType;
+    current === "source"
+      ? source
+      : current === "role"
+        ? role
+        : current === "start"
+          ? start
+          : videoType;
 
   $: eyebrow =
     current === "make"
@@ -118,6 +140,7 @@
   function choose(id: string): void {
     if (current === "source") source = id as OnboardingSource;
     else if (current === "role") role = id as OnboardingRole;
+    else if (current === "start") start = id as WelcomeStart;
     else videoType = id as OnboardingVideoType;
   }
 
@@ -130,7 +153,7 @@
       return;
     }
     if (!videoType) return;
-    onDone({ source, role, videoType });
+    onDone({ source, role, videoType, start });
   }
 
   async function back(): Promise<void> {
@@ -178,6 +201,7 @@
       <div
         class="wf-chips"
         class:wf-chips--wide={current === "make"}
+        class:wf-chips--start={current === "start"}
         role="radiogroup"
         aria-labelledby="wf-title"
       >
@@ -195,8 +219,18 @@
               void next();
             }}
           >
-            <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-            <span>{choice.label}</span>
+            {#if choice.hint}
+              <span class="wf-start__icon" aria-hidden="true"
+                ><Icon size={18} strokeWidth={1.8} /></span
+              >
+              <span class="wf-start__text">
+                <strong>{choice.label}</strong>
+                <small>{choice.hint}</small>
+              </span>
+            {:else}
+              <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>{choice.label}</span>
+            {/if}
           </button>
         {/each}
       </div>
@@ -336,6 +370,47 @@
   }
   .wf-chips--wide {
     max-width: 700px;
+  }
+
+  /* The last question: three big choices, one to a row. */
+  .wf-chips--start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: min(520px, 100%);
+    max-width: none;
+    gap: 10px;
+  }
+  .wf-chips--start .wf-chip {
+    justify-content: flex-start;
+    gap: 14px;
+    min-height: 0;
+    padding: 14px 16px;
+    border-radius: 12px;
+    text-align: left;
+  }
+  .wf-start__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .wf-start__text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .wf-start__text strong {
+    color: #f4f4f5;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .wf-start__text small {
+    color: #8b8b92;
+    font-size: 13px;
+    line-height: 1.4;
   }
 
   .wf-chip {

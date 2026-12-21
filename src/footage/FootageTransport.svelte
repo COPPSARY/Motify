@@ -65,7 +65,7 @@
       class="fx-transport__icon"
       class:fx-on={edit.captions.enabled}
       aria-pressed={edit.captions.enabled}
-      title="Captions on or off"
+      title="Show or hide captions"
       on:click={onToggleCaptions}><Captions size={16} /></button
     >
     <div class="fx-transport__formats" role="group" aria-label="Format">
@@ -86,13 +86,14 @@
         type="button"
         class="fx-transport__icon"
         aria-label="Previous cut"
-        title="Previous cut"
+        title="Previous cut (↑)"
         on:click={previousCut}><SkipBack size={16} /></button
       >
       <button
         type="button"
         class="fx-transport__play"
         aria-label={playing ? "Pause" : "Play"}
+        title={playing ? "Pause (Space)" : "Play (Space)"}
         on:click={onTogglePlay}
       >
         {#if playing}<Pause size={17} />{:else}<Play size={17} />{/if}
@@ -101,7 +102,7 @@
         type="button"
         class="fx-transport__icon"
         aria-label="Next cut"
-        title="Next cut"
+        title="Next cut (↓)"
         on:click={nextCut}><SkipForward size={16} /></button
       >
     </div>

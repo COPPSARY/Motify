@@ -98,21 +98,22 @@ describe("App project actions", () => {
       expect(document.querySelector(".ai-chat-header")).toBeNull();
       expect(document.body.textContent).not.toContain("Chat with Tiffy");
       expect(document.body.textContent).not.toContain("New video");
+      // The MVP sidebar: the editor and your videos; no Brand Kit link.
       expect(
         document.querySelector<HTMLAnchorElement>(
           '.me-sidebar-home a[href="/brand"]',
         ),
-      ).not.toBeNull();
+      ).toBeNull();
       expect(
         document.querySelector(".me-sidebar-upgrade")?.getAttribute("href"),
       ).toBe(PRICING_URL);
 
-      // Templates live in the editor now: a Prompt Templates tab, not a link out to the website.
+      // No Prompt Templates or PSD to Video in the MVP sidebar.
       const links = Array.from(
         document.querySelectorAll<HTMLElement>(".me-sidebar-link"),
       ).map((link) => link.textContent?.trim());
-      expect(links).toContain("Prompt Templates");
-      expect(links).not.toContain("Templates");
+      expect(links).not.toContain("Prompt Templates");
+      expect(links).not.toContain("PSD to Video");
 
       window.history.pushState({}, "", "/films");
       window.dispatchEvent(new PopStateEvent("popstate"));

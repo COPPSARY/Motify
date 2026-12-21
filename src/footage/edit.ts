@@ -2019,3 +2019,85 @@ export function markTime(
   }
   return null;
 }
+
+/**
+ * Captions from a clip's transcript, made here at no cost: the words the
+ * server already heard, grouped into short lines on the clip's own clock. A
+ * line breaks after `maxWords`, at the end of a sentence, or across a pause,
+ * so it reads the way it is said. The AI cut writes richer ones; these are
+ * what someone editing by hand gets with one click.
+ */
+export function transcriptCues(
+  assetId: string,
+  words: readonly CaptionWord[],
+  maxWords = 4,
+): CaptionCue[] {
+  const said = words
+    .map((word) => ({ ...word, text: word.text.trim() }))
+    .filter((word) => word.text !== "" && word.end >= word.start);
+  const cues: CaptionCue[] = [];
+  let line: CaptionWord[] = [];
+  const flush = () => {
+    if (line.length === 0) return;
+    const first = line[0]!;
+    const last = line[line.length - 1]!;
+    cues.push({
+      id: newId("cue"),
+      assetId,
+      start: round(first.start),
+      end: round(Math.max(last.end, first.start + 0.3)),
+      text: line.map((word) => word.text).join(" "),
+      words: line.map((word) => ({
+        text: word.text,
+        start: round(word.start),
+        end: round(word.end),
+      })),
+    });
+    line = [];
+  };
+  for (const word of said) {
+    const previous = line[line.length - 1];
+    if (previous && word.start - previous.end > 0.6) flush();
+    line.push(word);
+    if (line.length >= maxWords || /[.!?។៕]$/.test(word.text)) flush();
+  }
+  flush();
+  return cues;
+}
+
+/**
+ * Turns captions on with lines for every clip that has none yet, from the
+ * transcripts given (keyed by asset id). Clips already captioned, by the AI or
+ * by hand, are left exactly as they are.
+ */
+export function withTranscriptCaptions(
+  edit: FootageEdit,
+  transcripts: Readonly<
+    Record<
+      string,
+      { language?: string; words: readonly CaptionWord[] } | null | undefined
+    >
+  >,
+): FootageEdit {
+  const captioned = new Set(edit.captions.cues.map((cue) => cue.assetId));
+  const added: CaptionCue[] = [];
+  let language = edit.captions.language;
+  for (const clip of edit.clips) {
+    if (captioned.has(clip.assetId)) continue;
+    const transcript = transcripts[clip.assetId];
+    if (!transcript || transcript.words.length === 0) continue;
+    added.push(...transcriptCues(clip.assetId, transcript.words));
+    if (transcript.language && captioned.size === 0 && added.length > 0)
+      language = transcript.language;
+  }
+  if (added.length === 0) return edit;
+  return {
+    ...edit,
+    captions: {
+      ...edit.captions,
+      enabled: true,
+      language,
+      cues: [...edit.captions.cues, ...added],
+    },
+  };
+}

@@ -29,18 +29,49 @@ export const lastCreditCharge = readonly(charge);
  */
 export const creditEstimate = readonly(estimate);
 
+/**
+ * Why the popup is up, so it can say what the credits were for: `cut` the
+ * first AI cut of someone's clips, `edit` an AI change in the editor, and
+ * `generate` anything else (a film, a storyboard).
+ */
+export type OutOfCreditsReason = "cut" | "edit" | "generate";
+
 const outOfCredits = writable(false);
+const outOfCreditsWhy = writable<OutOfCreditsReason>("generate");
 /** True while the "you're out of credits" popup should be on screen. */
 export const outOfCreditsPrompt = readonly(outOfCredits);
+/** What the request the popup is about would have done. */
+export const outOfCreditsReason = readonly(outOfCreditsWhy);
 
-/** Opens the out-of-credits popup, after a request the account could not pay for. */
-export function promptOutOfCredits(): void {
+/** Opens the out-of-credits popup, after (or instead of) a request the account cannot pay for. */
+export function promptOutOfCredits(
+  reason: OutOfCreditsReason = "generate",
+): void {
+  outOfCreditsWhy.set(reason);
   outOfCredits.set(true);
 }
 
 /** Closes the out-of-credits popup. */
 export function dismissOutOfCredits(): void {
   outOfCredits.set(false);
+}
+
+/** What one AI cut or AI edit of footage costs, in credits: a flat price during the beta. */
+export const FOOTAGE_EDIT_CREDITS = 10;
+
+/**
+ * Whether the server would refuse a request from this balance. It takes any
+ * account holding at least its minimum (`estimate.min`) and charges what is
+ * left when that is under the price, so this asks the same question. Unknown
+ * (null) is not short: the server decides, and says so with a 402. With no
+ * estimate the deployment is not charging, so nothing is short either.
+ */
+export function cannotAfford(
+  balance: number | null,
+  estimate: Pick<CreditEstimate, "min"> | null,
+): boolean {
+  if (balance === null || estimate === null) return false;
+  return balance < estimate.min || balance <= 0;
 }
 
 let request = 0;

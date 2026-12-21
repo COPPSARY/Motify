@@ -87,7 +87,10 @@
 .fx-asset__duration {
   right: 8px;
   bottom: 8px;
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+  font-feature-settings:
+    "tnum" 1,
+    "zero" 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -230,7 +233,10 @@
 
 .fx-moment-time {
   color: var(--fx-ui-text);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+  font-feature-settings:
+    "tnum" 1,
+    "zero" 0;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }

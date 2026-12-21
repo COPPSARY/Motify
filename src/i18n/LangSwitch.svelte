@@ -8,14 +8,28 @@
     lang="km"
     class:is-active={$lang === "km"}
     aria-pressed={$lang === "km"}
-    on:click={() => setLang("km")}>ខ្មែរ</button
+    on:click={() => setLang("km")}
+    ><img
+      class="flag"
+      src="/flags/kh.png"
+      alt=""
+      width="18"
+      height="12"
+    />ខ្មែរ</button
   >
   <button
     type="button"
     lang="en"
     class:is-active={$lang === "en"}
     aria-pressed={$lang === "en"}
-    on:click={() => setLang("en")}>EN</button
+    on:click={() => setLang("en")}
+    ><img
+      class="flag"
+      src="/flags/gb.svg"
+      alt=""
+      width="18"
+      height="12"
+    />EN</button
   >
 </div>
 
@@ -30,6 +44,9 @@
   }
 
   button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     min-width: 2.3rem;
     min-height: 1.7rem;
     padding: 0 0.55rem;
@@ -54,6 +71,23 @@
   button.is-active {
     background: rgba(255, 255, 255, 0.12);
     color: #f2f3f5;
+  }
+
+  .flag {
+    flex: none;
+    width: 18px;
+    height: 12px;
+    border-radius: 2px;
+    object-fit: cover;
+    outline: 1px solid rgba(255, 255, 255, 0.14);
+    outline-offset: -1px;
+    opacity: 0.7;
+    transition: opacity 150ms ease;
+  }
+
+  button:hover .flag,
+  button.is-active .flag {
+    opacity: 1;
   }
 
   button:focus-visible {

@@ -101,23 +101,219 @@
   resize: vertical;
 }
 
+/* Sliders: a thin track and a small white thumb, filled up to the value in the editor's blue. */
 .fx-card input[type="range"] {
   width: 100%;
-  accent-color: var(--fx-ui);
+  height: 18px;
+  margin: 2px 0 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.fx-card input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.fx-card input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.fx-card input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fx-ui);
+}
+.fx-card input[type="range"]::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: #f4f4f5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.fx-card input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #f4f4f5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.fx-card input[type="range"]:focus-visible {
+  outline: none;
+}
+.fx-card input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(91, 123, 255, 0.5);
 }
 
+/* Colours: a small swatch, not a full-width native picker. */
 .fx-card input[type="color"] {
   width: 100%;
-  height: 30px;
+  height: 32px;
+  padding: 3px;
   border: 1px solid var(--sl-border-strong);
   border-radius: 7px;
-  background: none;
+  background: var(--sl-bg);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.fx-card input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.fx-card input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
+.fx-card input[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 4px;
 }
 
+/* Checkboxes: square, dark, ticked in the editor's blue. */
+.fx-card input[type="checkbox"]:not([role="switch"]) {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 4px;
+  background: var(--sl-bg);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.fx-card input[type="checkbox"]:not([role="switch"]):checked {
+  border-color: var(--fx-ui);
+  background: var(--fx-ui);
+}
+.fx-card input[type="checkbox"]:not([role="switch"]):checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border-bottom: 2px solid #fff;
+  border-left: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+
+/* An on/off switch, for whole features such as captions. */
+.fx-switch {
+  position: relative;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  cursor: pointer;
+}
+.fx-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.fx-switch__track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 140ms ease;
+}
+.fx-switch__track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 140ms ease;
+}
+.fx-switch input:checked + .fx-switch__track {
+  background: var(--fx-ui);
+}
+.fx-switch input:checked + .fx-switch__track::after {
+  transform: translateX(12px);
+}
+.fx-switch input:focus-visible + .fx-switch__track {
+  box-shadow: 0 0 0 2px rgba(91, 123, 255, 0.6);
+}
+
+.fx-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Settings a few people need, folded away until asked for. */
+.fx-more {
+  border-top: 1px solid var(--sl-border);
+  padding-top: 8px;
+}
+.fx-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--sl-text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.fx-more > summary::-webkit-details-marker {
+  display: none;
+}
+.fx-more > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+}
+.fx-more[open] > summary::before {
+  transform: rotate(45deg);
+}
+.fx-more[open] > summary {
+  margin-bottom: 8px;
+}
+
+.fx-primary-quiet {
+  justify-content: center;
+  padding: 7px 10px !important;
+  border: 1px solid rgba(142, 162, 255, 0.35) !important;
+  border-radius: 8px !important;
+  background: rgba(39, 82, 201, 0.16) !important;
+  color: #dbe3ff !important;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.fx-primary-quiet:hover {
+  background: rgba(39, 82, 201, 0.28) !important;
+}
+
+/* Two columns that never push past the panel: each cell may shrink. */
 .fx-grid2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 8px;
+  align-items: end;
+}
+.fx-grid2 > * {
+  min-width: 0;
 }
 
 .fx-check {
@@ -554,7 +750,7 @@ button.fx-secondary {
 }
 
 .fx-seg.fx-selected {
-  border-color: var(--fx-ui);
+  border-color: #f5c542;
   z-index: 2;
 }
 
@@ -606,27 +802,58 @@ button.fx-secondary {
   right: 8px;
 }
 
+/* Trim handles: an easy-to-grab edge with a grip, shown on hover and on the selected clip. */
 .fx-handle {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: 2;
-  width: 9px;
-  background: rgba(39, 82, 201, 0);
+  width: 10px;
+  background: transparent;
   cursor: ew-resize;
+  opacity: 0;
+  transition:
+    opacity 100ms ease,
+    background 100ms ease;
+}
+
+.fx-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 40%;
+  max-height: 18px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.9);
+  transform: translate(-50%, -50%);
 }
 
 .fx-handle--in {
   left: 0;
+  border-radius: 6px 0 0 6px;
 }
 
 .fx-handle--out {
   right: 0;
+  border-radius: 0 6px 6px 0;
 }
 
 .fx-seg:hover .fx-handle,
-.fx-chip:hover .fx-handle {
-  background: rgba(39, 82, 201, 1);
+.fx-chip:hover .fx-handle,
+.fx-seg.fx-selected .fx-handle,
+.fx-chip.fx-selected .fx-handle {
+  opacity: 1;
+  background: #f5c542;
+}
+
+.fx-handle::after {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.fx-handle:hover {
+  background: #ffd76a !important;
 }
 
 .fx-chip {
@@ -691,8 +918,72 @@ button.fx-secondary {
   z-index: 5;
   width: 2px;
   margin-left: -1px;
-  background: var(--fx-ui);
+  background: #f4f4f5;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5);
   pointer-events: none;
+}
+
+/* The playhead's head sits on the ruler, so it reads as something you can grab. */
+.fx-playhead__head {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 12px;
+  height: 14px;
+  border-radius: 3px 3px 6px 6px;
+  background: #f4f4f5;
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+}
+
+/* Where a dragged edge has snapped. */
+.fx-snapline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 1px;
+  background: #f5c542;
+  box-shadow: 0 0 6px rgba(245, 197, 66, 0.7);
+  pointer-events: none;
+}
+
+/* The timeline's zoom slider, small and quiet next to the zoom buttons. */
+.fx-zoom {
+  width: 84px;
+  height: 16px;
+  margin: 0 2px;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.fx-zoom::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.fx-zoom::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.fx-zoom::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: #e4e4e7;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.fx-zoom::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: #e4e4e7;
 }
 
 /* ---- start dialog ------------------------------------------------------------------ */
@@ -903,4 +1194,212 @@ dialog.fx-start::backdrop {
 
 .fx-plan-lock:hover {
   color: var(--sl-text, #fff);
+}
+
+/* A one-click action sitting in an empty lane, such as free captions from speech. */
+.fx-lane-action {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e4e4e7;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.fx-lane-action:hover {
+  border-color: rgba(142, 162, 255, 0.6);
+  background: rgba(31, 69, 176, 0.25);
+}
+.fx-lane-action__tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* Preset tiles: each one previews the look it adds, two to a row. */
+.fx-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+.fx-card > .fx-tiles .fx-tile,
+.fx-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sl-text-soft);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-tile__art {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  overflow: hidden;
+  border: 1px solid var(--sl-border);
+  border-radius: 8px;
+  background: linear-gradient(160deg, #2a2d36, #16171b);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.fx-tile:hover .fx-tile__art {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.fx-tile:focus-visible .fx-tile__art {
+  box-shadow: 0 0 0 2px rgba(91, 123, 255, 0.6);
+}
+.fx-tile:focus-visible {
+  outline: none;
+}
+.fx-tile__name {
+  overflow: hidden;
+  padding: 0 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-tile__art--headline {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.fx-tile__art--kinetic {
+  font-size: 18px;
+  font-weight: 900;
+  font-style: italic;
+  color: #f5c542;
+}
+.fx-tile__art--badge {
+  font-size: 14px;
+  font-weight: 800;
+}
+.fx-tile__art--badge::before {
+  content: "";
+}
+.fx-tile__art--badge {
+  background:
+    radial-gradient(circle at 50% 50%, #e5484d 0 17px, transparent 18px),
+    linear-gradient(160deg, #2a2d36, #16171b);
+}
+.fx-tile__art--lower-third {
+  place-items: end start;
+  padding: 0 0 8px 8px;
+  font-size: 11px;
+}
+.fx-tile__art--lower-third::after {
+  content: "";
+}
+.fx-tile__art--lower-third {
+  background:
+    linear-gradient(#2752c9, #2752c9) 6px calc(100% - 6px) / 3px 16px no-repeat,
+    linear-gradient(160deg, #2a2d36, #16171b);
+  padding-left: 13px;
+}
+.fx-tile__art--cta {
+  font-size: 12px;
+  font-weight: 700;
+  background:
+    linear-gradient(#f4f4f5, #f4f4f5) center / 58px 22px no-repeat,
+    linear-gradient(160deg, #2a2d36, #16171b);
+  color: #0b0b0c;
+}
+.fx-tile__art--card {
+  padding: 0 6px;
+  background: #0f1014;
+  font-size: 13px;
+  font-weight: 800;
+}
+.fx-tile__art--card.is-paper {
+  background: #efe9dd;
+  color: #1a1a1a;
+}
+
+/* Filmstrip frames at the clip's own shape, side by side, under the clip's name and handles. */
+.fx-strip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.fx-strip i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.35);
+}
+.fx-chip .fx-chip__text {
+  position: relative;
+  z-index: 1;
+}
+.fx-seg .fx-seg__name {
+  z-index: 1;
+  right: auto;
+  max-width: calc(100% - 20px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  text-shadow: none;
+  font-weight: 500;
+}
+
+.fx-upload-limit {
+  margin: 6px 0 0;
+  color: var(--sl-text-muted, #71717a);
+  font-size: 11px;
+  text-align: center;
+}
+.fx-card header strong .fx-lane-action__tag {
+  margin-left: 4px;
+}
+
+/* The toolbar never wraps a label: it scrolls sideways when the middle is narrow,
+   and below 760px wide the tools show icons only (their tooltips name them). */
+.fx-timeline__bar {
+  container-type: inline-size;
+}
+.fx-timeline__tools {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fx-tool,
+.fx-tool span {
+  flex: none;
+  white-space: nowrap;
+}
+@container (max-width: 760px) {
+  .fx-tool--label > span:not(.fx-lane-action__tag) {
+    display: none;
+  }
 }

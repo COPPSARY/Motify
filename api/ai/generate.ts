@@ -11,6 +11,7 @@ import {
 } from "../../src/ai/provider";
 import { MOTIONLY_SYSTEM_PROMPT } from "../../src/ai/prompt";
 import {
+  directGenerationServed,
   requireMotifySession,
   UnauthenticatedGenerationError,
 } from "../../src/ai/require-session";
@@ -135,6 +136,15 @@ function parseComposition(rawText: string): unknown {
 export default async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") {
     return Response.json({ error: "Method Not Allowed" }, { status: 405 });
+  }
+  // Hosted Motify generates through its API, where every request is charged.
+  if (
+    !directGenerationServed(process.env as Record<string, string | undefined>)
+  ) {
+    return Response.json(
+      { error: "Generation runs through the Motify API on this deployment." },
+      { status: 404 },
+    );
   }
 
   try {
