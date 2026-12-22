@@ -26,8 +26,10 @@
   --sl-brand-signal-soft: rgba(124, 247, 197, 0.1);
   --sl-radius: 8px;
   /* Brand cobalt: the primary action and Tiffy's own color. */
-  --sl-brand-cobalt: #1f45b0;
-  --sl-brand-cobalt-hover: #2752c9;
+  /* The app's primary: white on graphite (it was cobalt). */
+  --sl-brand-cobalt: #ededef;
+  --sl-brand-cobalt-hover: #ffffff;
+  --sl-brand-ink: #0c0c0e;
   --sl-row: 52px;
   background: var(--sl-bg);
 }
@@ -1371,7 +1373,7 @@
 .code-editor-scope .export-action,
 .code-editor-scope .export-action:hover:not(:disabled) {
   background: var(--sl-brand-cobalt);
-  color: #ffffff;
+  color: var(--sl-brand-ink, #0c0c0e);
 }
 
 .code-editor-scope .export-action:hover:not(:disabled) {

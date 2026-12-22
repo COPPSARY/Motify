@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Tiffy's mark: a soft cobalt tile with two eyes and an ease-in-out smile, so the
+  // Tiffy's mark: a soft graphite tile with two eyes and an ease-in-out smile, so the
   // assistant reads as a friendly motion character rather than a generic spark.
   export let size = 24;
   export let title = "";
@@ -26,9 +26,9 @@
       y2="30"
       gradientUnits="userSpaceOnUse"
     >
-      <stop offset="0" stop-color="#3b65d8" />
-      <stop offset="0.55" stop-color="#1f45b0" />
-      <stop offset="1" stop-color="#17368f" />
+      <stop offset="0" stop-color="#52525b" />
+      <stop offset="0.55" stop-color="#3f3f46" />
+      <stop offset="1" stop-color="#27272a" />
     </linearGradient>
   </defs>
   <rect

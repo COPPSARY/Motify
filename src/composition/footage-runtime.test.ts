@@ -211,3 +211,52 @@ describe("captions and motion graphics", () => {
     expect(layer.style.visibility).toBe("hidden");
   });
 });
+
+describe("clip motion", () => {
+  it("plays keyframes on the frame around the picture, in source time", async () => {
+    const { setMotion, toggleKeyframe, setKeyEase } =
+      await import("../footage/edit");
+    let edit = talking({});
+    const id = edit.segments[0]!.id;
+    // Source 2–6 plays 0–4: x goes 0 → 40 between source 3 and 5, linear.
+    edit = toggleKeyframe(edit, id, "x", 3);
+    edit = toggleKeyframe(edit, id, "x", 5);
+    edit = setMotion(edit, id, "x", 40, 5);
+    edit = setKeyEase(edit, id, "x", 3, "linear");
+    edit = setMotion(edit, id, "rotation", 10, 2);
+    const { root, timeline } = mount(edit);
+    const frame = root.querySelector<HTMLElement>(`#fx-xf-${id}`)!;
+    expect(frame).toBeTruthy();
+    timeline.seek(0.5);
+    expect(Number(gsap.getProperty(frame, "xPercent"))).toBeCloseTo(0);
+    expect(Number(gsap.getProperty(frame, "rotation"))).toBeCloseTo(10);
+    timeline.seek(2);
+    expect(Number(gsap.getProperty(frame, "xPercent"))).toBeCloseTo(20);
+    timeline.seek(3.5);
+    expect(Number(gsap.getProperty(frame, "xPercent"))).toBeCloseTo(40);
+    timeline.seek(1);
+    expect(Number(gsap.getProperty(frame, "xPercent"))).toBeCloseTo(0);
+    root.remove();
+  });
+
+  it("follows the curve where a trim cuts a span short", async () => {
+    const { setMotion, toggleKeyframe, motionAt } =
+      await import("../footage/edit");
+    let edit = talking({});
+    const id = edit.segments[0]!.id;
+    // Keyframes at source 0 and 4: the clip starts at source 2, mid-span.
+    edit = toggleKeyframe(edit, id, "scale", 0);
+    edit = toggleKeyframe(edit, id, "scale", 4);
+    edit = setMotion(edit, id, "scale", 2, 4);
+    const { root, timeline } = mount(edit);
+    const frame = root.querySelector<HTMLElement>(`#fx-xf-${id}`)!;
+    for (const at of [0.001, 0.5, 1, 1.75, 0.25]) {
+      timeline.seek(at);
+      expect(Number(gsap.getProperty(frame, "scale"))).toBeCloseTo(
+        motionAt(edit.segments[0]!, "scale", 2 + at),
+        2,
+      );
+    }
+    root.remove();
+  });
+});

@@ -139,7 +139,7 @@
 
 .psd-text-mode button.fs-on {
   background: var(--fs-blue);
-  color: #fff;
+  color: var(--sl-brand-ink, #0c0c0e);
 }
 
 .psd-notes {

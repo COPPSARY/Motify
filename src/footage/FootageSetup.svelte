@@ -260,8 +260,8 @@
   }
 
   .fsu-on {
-    border-color: var(--fs-blue-hover, #2752c9) !important;
-    background: var(--fs-blue-soft, rgba(39, 82, 201, 0.14)) !important;
+    border-color: var(--fs-blue-hover, #f4f4f5) !important;
+    background: var(--fs-blue-soft, rgba(255, 255, 255, 0.077)) !important;
   }
 
   .fsu-shapes {
@@ -308,7 +308,7 @@
 
   .fsu-on .fsu-shape__frame {
     opacity: 1;
-    border-color: var(--fs-blue-text, #8fb0ff);
+    border-color: var(--fs-blue-text, #e4e4e7);
   }
 
   .fsu-tick {
@@ -320,8 +320,8 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: var(--fs-blue, #1f45b0);
-    color: #fff;
+    background: var(--fs-blue, #e4e4e7);
+    color: var(--sl-brand-ink, #0c0c0e);
   }
 
   .fsu-chips {
@@ -546,7 +546,7 @@
   .fsu-sample--box .fsu-line i {
     padding: 3px 8px;
     border-radius: 5px;
-    background: var(--fs-blue, #1f45b0);
+    background: var(--fs-blue, #e4e4e7);
     font:
       700 13px "Inter",
       sans-serif;
@@ -578,7 +578,7 @@
   .fsu-sample--auto {
     background: linear-gradient(
       150deg,
-      color-mix(in srgb, var(--fs-blue, #1f45b0) 60%, #000),
+      color-mix(in srgb, var(--fs-blue, #e4e4e7) 60%, #000),
       #16161a
     );
   }

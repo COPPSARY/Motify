@@ -114,7 +114,7 @@
 .code-editor-scope .pt-btn--primary {
   border-color: transparent;
   background: var(--sl-brand-cobalt, #1f45b0);
-  color: #fff;
+  color: var(--sl-brand-ink, #0c0c0e);
 }
 /* Wraps, unlike the one-line toolbar tooltips. */
 .code-editor-scope .pt-state {

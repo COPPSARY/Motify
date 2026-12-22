@@ -649,7 +649,7 @@ describe("footage project files", () => {
     });
     const html = footageFiles(edit).files["composition.html"];
     expect(html).toContain(
-      `<div class="fx-shot fx-shot--split" id="fx-shot-${edit.segments[0]!.id}"><div class="fx-half fx-half--a"><video data-motify-video src="motify-footage://${B}/video.mp4" data-start="0" data-trim="1.5" data-end="4"`,
+      `<div class="fx-shot" id="fx-shot-${edit.segments[0]!.id}"><div class="fx-xf fx-shot--split" id="fx-xf-${edit.segments[0]!.id}"><div class="fx-half fx-half--a"><video data-motify-video src="motify-footage://${B}/video.mp4" data-start="0" data-trim="1.5" data-end="4"`,
     );
     expect(html).toContain(
       `<div class="fx-half fx-half--b"><video class="fx-main" data-motify-video src="motify-footage://${A}/video.mp4"`,

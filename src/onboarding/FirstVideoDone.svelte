@@ -266,7 +266,7 @@
   .fvd__plan {
     border: 0;
     background: var(--sl-brand-cobalt, #1f45b0);
-    color: #fff;
+    color: var(--sl-brand-ink, #0c0c0e);
   }
   .fvd__primary:hover,
   .fvd__plan:hover {

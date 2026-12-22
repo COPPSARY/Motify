@@ -813,7 +813,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--sl-brand-cobalt);
-  color: #fff;
+  color: var(--sl-brand-ink, #0c0c0e);
   font: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -916,7 +916,7 @@
 .code-editor-scope .gs-beat-number:hover,
 .code-editor-scope .gs-beat.is-active .gs-beat-number {
   background: var(--sl-brand-cobalt);
-  color: #fff;
+  color: var(--sl-brand-ink, #0c0c0e);
 }
 
 .code-editor-scope .gs-beat.is-active {

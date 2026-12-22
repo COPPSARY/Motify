@@ -4,6 +4,9 @@ import type { ProjectSourceFiles } from "../cloud/projects-api";
 import type { SceneDefinition } from "../composition/types";
 import {
   FORMAT_SIZE,
+  adjustFilter,
+  cleanFill,
+  maskClipPath,
   chartGeometry,
   cutawayFrame,
   editDuration,
@@ -18,6 +21,8 @@ import {
   cleanCaptionDesign,
   cssColor,
   type FootageEdit,
+  type FootageTitle,
+  TITLE_FONTS,
 } from "./edit";
 
 /**
@@ -248,6 +253,35 @@ export function pointRows(
   return rows;
 }
 
+/** A title's own typography, as CSS variables and the classes that use them. */
+function titleTypeVars(title: FootageTitle): { vars: string; classes: string } {
+  let vars = "";
+  let classes = "";
+  if (title.font && (TITLE_FONTS as readonly string[]).includes(title.font)) {
+    vars += `--fx-tfont:'${title.font}';`;
+    classes += " fx-tfont";
+  }
+  if (typeof title.weight === "number" && Number.isFinite(title.weight)) {
+    vars += `--fx-tweight:${Math.round(Math.min(900, Math.max(100, title.weight)))};`;
+    classes += " fx-tweight";
+  }
+  if (
+    title.align === "left" ||
+    title.align === "right" ||
+    title.align === "center"
+  )
+    classes += ` fx-talign--${title.align}`;
+  if (
+    typeof title.spacing === "number" &&
+    Number.isFinite(title.spacing) &&
+    title.spacing !== 0
+  ) {
+    vars += `--fx-tspacing:${Math.min(0.5, Math.max(-0.1, title.spacing))}em;`;
+    classes += " fx-tspacing";
+  }
+  return { vars, classes };
+}
+
 function titleMarkup(edit: FootageEdit): string {
   const rows = pointRows(edit);
   return edit.titles
@@ -255,7 +289,19 @@ function titleMarkup(edit: FootageEdit): string {
       const point = title.style === "point";
       const row = point ? ` style="--fx-row:${rows.get(title.id) ?? 0}"` : "";
       const icon = point ? '<span class="fx-title-icon"></span>' : "";
-      return `<div class="fx-title fx-title--${title.style} fx-at-${title.position}" id="fx-title-${escapeHtml(title.id)}"${row}><div class="fx-title-box">${icon}<span class="fx-title-text"${title.color ? ` style="color:${escapeHtml(title.color)}"` : ""}>${escapeHtml(title.text)}</span>${title.sub ? `<span class="fx-title-sub">${escapeHtml(title.sub)}</span>` : ""}</div></div>`;
+      const effect = title.effect ? ` fx-tfx--${title.effect}` : "";
+      const size =
+        title.size && title.size !== 1
+          ? `--fx-tscale:${Math.min(2, Math.max(0.5, title.size))};`
+          : "";
+      const type = titleTypeVars(title);
+      const vars = size + type.vars;
+      const styled = vars
+        ? row
+          ? row.replace(' style="', ` style="${vars}`)
+          : ` style="${vars}"`
+        : row;
+      return `<div class="fx-title fx-title--${title.style}${effect}${type.classes} fx-at-${title.position}" id="fx-title-${escapeHtml(title.id)}"${styled}><div class="fx-title-box">${icon}<span class="fx-title-text"${title.color ? ` style="color:${escapeHtml(title.color)}"` : ""}>${escapeHtml(title.text)}</span>${title.sub ? `<span class="fx-title-sub">${escapeHtml(title.sub)}</span>` : ""}</div></div>`;
     })
     .join("\n    ");
 }
@@ -336,6 +382,8 @@ export const FOOTAGE_CSS = `
 .fx { position: absolute; inset: 0; overflow: hidden; background: #000; font-family: var(--fx-font), "Kantumruy Pro", "Inter", sans-serif; --fx-unit: calc(var(--fx-short) / 1080); }
 .fx-shot { position: absolute; inset: 0; overflow: hidden; visibility: hidden; opacity: 0; }
 .fx-shot video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 45%; }
+.fx-xf { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; }
+.fx-shot video.fx-fillvid { inset: -8%; width: 116%; height: 116%; filter: blur(calc(36px * var(--fx-unit))) brightness(0.72) saturate(1.15); transform: none; }
 .fx-filmshot { background: #000; }
 .fx-card-film { position: absolute; inset: 0; }
 .fx-card-film iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
@@ -344,7 +392,8 @@ export const FOOTAGE_CSS = `
 .fx-pending { display: inline-flex; align-items: center; gap: calc(var(--fx-unit) * 18); padding: calc(var(--fx-unit) * 20) calc(var(--fx-unit) * 34); border-radius: 999px; background: rgba(12, 11, 16, 0.78); border: calc(var(--fx-unit) * 2) solid rgba(255, 255, 255, 0.14); color: #f4f4f5; font: 600 calc(var(--fx-unit) * 34) / 1.2 "Inter", sans-serif; letter-spacing: 0.01em; }
 .fx-pending-dot { width: calc(var(--fx-unit) * 22); height: calc(var(--fx-unit) * 22); border-radius: 50%; border: calc(var(--fx-unit) * 4) solid rgba(255, 255, 255, 0.25); border-top-color: #a48bff; animation: fx-pending-spin 0.9s linear infinite; }
 @keyframes fx-pending-spin { to { transform: rotate(360deg); } }
-.fx-cutaways { position: absolute; inset: 0; pointer-events: none; }
+.fx-cutaways { position: absolute; inset: 0; pointer-events: none; isolation: isolate; }
+.fx-track { position: absolute; inset: 0; }
 .fx-cutaway { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; opacity: 0; transform-origin: 50% 50%; }
 .fx-shots { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; will-change: transform; }
 .fx-cut--box { right: auto; bottom: auto; transform-origin: 50% 50%; }
@@ -365,20 +414,31 @@ export const FOOTAGE_CSS = `
 .fx-title-box { display: flex; flex-direction: column; align-items: center; gap: calc(14px * var(--fx-unit)); text-align: center; max-width: 100%; }
 .fx-title-text { font-weight: 800; line-height: 1.45; color: #fff; text-wrap: balance; }
 .fx-title-sub { font-weight: 800; line-height: 1.35; color: var(--fx-accent); font-size: calc(60px * var(--fx-unit)); text-shadow: 0 calc(3px * var(--fx-unit)) calc(14px * var(--fx-unit)) rgba(0,0,0,.6); }
-.fx-title--headline { top: auto !important; bottom: 30% !important; transform: none !important; }
-.fx-title--headline .fx-title-box { gap: 0; }
-.fx-title--headline .fx-title-text { font-size: calc(104px * var(--fx-unit)); line-height: 1.25; color: var(--fx-accent); text-shadow: 0 calc(3px * var(--fx-unit)) calc(6px * var(--fx-unit)) rgba(0,0,0,.5), 0 0 calc(22px * var(--fx-unit)) rgba(0,0,0,.35); }
-.fx-title--headline .fx-title-sub { color: var(--fx-accent); font-size: calc(96px * var(--fx-unit)); font-weight: 800; line-height: 1.2; opacity: 1; text-shadow: 0 calc(3px * var(--fx-unit)) calc(6px * var(--fx-unit)) rgba(0,0,0,.5), 0 0 calc(22px * var(--fx-unit)) rgba(0,0,0,.35); }
-.fx-title--kinetic .fx-title-text { font-size: calc(118px * var(--fx-unit)); line-height: 1.35; text-shadow: 0 calc(6px * var(--fx-unit)) calc(28px * var(--fx-unit)) rgba(0,0,0,.5); }
-.fx-title--badge .fx-title-box { background: var(--fx-accent); color: var(--fx-ink); border-radius: 999px; min-width: calc(330px * var(--fx-unit)); min-height: calc(330px * var(--fx-unit)); justify-content: center; padding: calc(40px * var(--fx-unit)); box-shadow: 0 calc(14px * var(--fx-unit)) calc(40px * var(--fx-unit)) rgba(0,0,0,.35); }
-.fx-title--badge .fx-title-text { color: var(--fx-ink); font-size: calc(92px * var(--fx-unit)); line-height: 1.2; }
-.fx-title--badge .fx-title-sub { color: var(--fx-ink); font-size: calc(34px * var(--fx-unit)); text-shadow: none; }
+.fx-title-box { scale: var(--fx-tscale, 1); }
+.fx-tfx--outline .fx-title-text, .fx-tfx--outline .fx-title-sub { -webkit-text-stroke: calc(5px * var(--fx-unit)) #000; paint-order: stroke fill; text-shadow: none; }
+.fx-tfx--shadow .fx-title-text, .fx-tfx--shadow .fx-title-sub { text-shadow: calc(6px * var(--fx-unit)) calc(8px * var(--fx-unit)) 0 rgba(0,0,0,.85); }
+.fx-tfx--glow .fx-title-text, .fx-tfx--glow .fx-title-sub { text-shadow: 0 0 calc(18px * var(--fx-unit)) currentColor, 0 0 calc(46px * var(--fx-unit)) currentColor; }
+.fx-tfx--box .fx-title-box { background: rgba(0,0,0,.72); border-radius: calc(22px * var(--fx-unit)); padding: calc(26px * var(--fx-unit)) calc(40px * var(--fx-unit)); }
+.fx-tfx--box .fx-title-text, .fx-tfx--box .fx-title-sub { text-shadow: none; }
+.fx-tfx--neon .fx-title-text, .fx-tfx--neon .fx-title-sub { color: #fff !important; text-shadow: 0 0 calc(6px * var(--fx-unit)) #fff, 0 0 calc(20px * var(--fx-unit)) var(--fx-accent), 0 0 calc(44px * var(--fx-unit)) var(--fx-accent), 0 0 calc(80px * var(--fx-unit)) var(--fx-accent); }
+.fx-title--headline .fx-title-box { gap: calc(18px * var(--fx-unit)); }
+.fx-title--headline .fx-title-text { font-size: calc(100px * var(--fx-unit)); font-weight: 800; line-height: 1.12; letter-spacing: -0.02em; color: #fff; text-shadow: 0 calc(4px * var(--fx-unit)) calc(18px * var(--fx-unit)) rgba(0,0,0,.45), 0 0 calc(2px * var(--fx-unit)) rgba(0,0,0,.35); }
+.fx-title--headline .fx-title-sub { display: inline-block; padding: calc(6px * var(--fx-unit)) calc(22px * var(--fx-unit)); border-radius: calc(12px * var(--fx-unit)); background: var(--fx-accent); color: var(--fx-ink); font-size: calc(52px * var(--fx-unit)); font-weight: 700; line-height: 1.3; letter-spacing: -0.005em; text-shadow: none; }
+.fx-title--kinetic .fx-title-box { gap: calc(10px * var(--fx-unit)); }
+.fx-title--kinetic .fx-title-text { font-family: "Oswald", "Kantumruy Pro", sans-serif; font-size: calc(150px * var(--fx-unit)); font-weight: 700; line-height: 1.02; letter-spacing: -0.01em; text-transform: uppercase; color: #fff; text-shadow: 0 calc(8px * var(--fx-unit)) calc(30px * var(--fx-unit)) rgba(0,0,0,.45); }
+.fx-title--kinetic .fx-title-sub { font-size: calc(40px * var(--fx-unit)); font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.82); text-shadow: 0 calc(2px * var(--fx-unit)) calc(12px * var(--fx-unit)) rgba(0,0,0,.6); }
+.fx-title--badge .fx-title-box { background: var(--fx-accent); color: var(--fx-ink); border-radius: 50%; min-width: calc(340px * var(--fx-unit)); min-height: calc(340px * var(--fx-unit)); aspect-ratio: 1; max-width: 80%; justify-content: center; gap: calc(4px * var(--fx-unit)); padding: calc(36px * var(--fx-unit)); rotate: -8deg; box-shadow: 0 0 0 calc(8px * var(--fx-unit)) #fff, 0 calc(20px * var(--fx-unit)) calc(50px * var(--fx-unit)) rgba(0,0,0,.4); }
+.fx-title--badge .fx-title-text { color: var(--fx-ink); font-size: calc(100px * var(--fx-unit)); font-weight: 900; line-height: 1; letter-spacing: -0.03em; text-shadow: none; }
+.fx-title--badge .fx-title-sub { color: var(--fx-ink); font-size: calc(32px * var(--fx-unit)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; text-shadow: none; }
 .fx-title--lower-third { justify-content: flex-start; }
-.fx-title--lower-third .fx-title-box { align-items: flex-start; text-align: left; background: rgba(12,12,14,.86); border-left: calc(14px * var(--fx-unit)) solid var(--fx-accent); border-radius: calc(10px * var(--fx-unit)); padding: calc(20px * var(--fx-unit)) calc(34px * var(--fx-unit)); }
-.fx-title--lower-third .fx-title-text { font-size: calc(54px * var(--fx-unit)); line-height: 1.4; }
-.fx-title--cta .fx-title-box { background: var(--fx-accent); border-radius: calc(26px * var(--fx-unit)); padding: calc(26px * var(--fx-unit)) calc(52px * var(--fx-unit)); box-shadow: 0 calc(12px * var(--fx-unit)) calc(36px * var(--fx-unit)) rgba(0,0,0,.35); }
-.fx-title--cta .fx-title-text { color: var(--fx-ink); font-size: calc(66px * var(--fx-unit)); line-height: 1.35; }
-.fx-title--cta .fx-title-sub { color: var(--fx-ink); font-size: calc(44px * var(--fx-unit)); text-shadow: none; }
+.fx-title--lower-third .fx-title-box { position: relative; align-items: flex-start; gap: calc(4px * var(--fx-unit)); text-align: left; background: rgba(14,14,16,.82); -webkit-backdrop-filter: blur(calc(14px * var(--fx-unit))); backdrop-filter: blur(calc(14px * var(--fx-unit))); border-radius: calc(18px * var(--fx-unit)); padding: calc(22px * var(--fx-unit)) calc(36px * var(--fx-unit)) calc(22px * var(--fx-unit)) calc(46px * var(--fx-unit)); box-shadow: 0 calc(14px * var(--fx-unit)) calc(40px * var(--fx-unit)) rgba(0,0,0,.35); }
+.fx-title--lower-third .fx-title-box::before { content: ""; position: absolute; left: calc(18px * var(--fx-unit)); top: calc(22px * var(--fx-unit)); bottom: calc(22px * var(--fx-unit)); width: calc(8px * var(--fx-unit)); border-radius: calc(4px * var(--fx-unit)); background: var(--fx-accent); }
+.fx-title--lower-third .fx-title-text { font-size: calc(56px * var(--fx-unit)); font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; color: #fff; text-shadow: none; }
+.fx-title--lower-third .fx-title-sub { font-size: calc(36px * var(--fx-unit)); font-weight: 500; line-height: 1.3; color: rgba(255,255,255,.66); text-shadow: none; }
+.fx-title--cta .fx-title-box { flex-direction: row; align-items: center; gap: calc(22px * var(--fx-unit)); background: var(--fx-accent); border-radius: 999px; padding: calc(26px * var(--fx-unit)) calc(30px * var(--fx-unit)) calc(26px * var(--fx-unit)) calc(56px * var(--fx-unit)); box-shadow: 0 calc(16px * var(--fx-unit)) calc(44px * var(--fx-unit)) rgba(0,0,0,.4); }
+.fx-title--cta .fx-title-box::after { content: "→"; display: grid; place-items: center; flex: none; width: calc(76px * var(--fx-unit)); height: calc(76px * var(--fx-unit)); border-radius: 50%; background: var(--fx-ink); color: var(--fx-accent); font-family: "Inter", sans-serif; font-size: calc(42px * var(--fx-unit)); font-weight: 700; }
+.fx-title--cta .fx-title-text { color: var(--fx-ink); font-size: calc(64px * var(--fx-unit)); font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; text-shadow: none; }
+.fx-title--cta .fx-title-sub { color: var(--fx-ink); font-size: calc(40px * var(--fx-unit)); font-weight: 600; opacity: .75; text-shadow: none; }
 .fx-cue { position: absolute; left: calc(60px * var(--fx-unit)); right: calc(60px * var(--fx-unit)); display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--fx-unit)); text-align: center; visibility: hidden; }
 .fx-captions--bottom .fx-cue { bottom: 22%; }
 .fx-shot--split { display: flex; flex-direction: column; }
@@ -507,6 +567,13 @@ export const FOOTAGE_CSS = `
 .fx-title--point .fx-title-text { font-size: calc(50px * var(--fx-unit)); font-weight: 650; line-height: 1.3; color: #fff; background: color-mix(in srgb, var(--fx-accent) 82%, #fff); padding: calc(6px * var(--fx-unit)) calc(20px * var(--fx-unit)); border-radius: calc(10px * var(--fx-unit)); box-shadow: 0 calc(8px * var(--fx-unit)) calc(24px * var(--fx-unit)) rgba(0,0,0,.25); }
 .fx-title-icon { position: relative; flex: none; width: calc(46px * var(--fx-unit)); height: calc(46px * var(--fx-unit)); border-radius: 50%; background: rgba(12,14,20,.72); box-shadow: 0 0 0 calc(2px * var(--fx-unit)) rgba(255,255,255,.35); }
 .fx-title-icon::after { content: ""; position: absolute; left: 34%; top: 22%; width: 22%; height: 40%; border: solid #fff; border-width: 0 calc(5px * var(--fx-unit)) calc(5px * var(--fx-unit)) 0; transform: rotate(40deg); }
+/* A title's own typography (font, boldness, alignment, letter spacing), after every style rule so it wins. */
+.fx-tfont .fx-title-text, .fx-tfont .fx-title-sub { font-family: var(--fx-tfont), "Kantumruy Pro", "Inter", sans-serif; }
+.fx-tweight .fx-title-text, .fx-tweight .fx-title-sub { font-weight: var(--fx-tweight); }
+.fx-tspacing .fx-title-text, .fx-tspacing .fx-title-sub { letter-spacing: var(--fx-tspacing); }
+.fx-talign--left .fx-title-box { align-items: flex-start; text-align: left; }
+.fx-talign--center .fx-title-box { align-items: center; text-align: center; }
+.fx-talign--right .fx-title-box { align-items: flex-end; text-align: right; }
 `;
 
 export interface FootageFiles {
@@ -544,13 +611,30 @@ export function footageFiles(
       if (segment.card) return cardMarkup(id, segment.card, edit.format);
       const main = clipVideo(segment.assetId, start, segment.in, end, true);
       const overlay = segment.layout === "split" ? segment.overlay : undefined;
-      if (
-        !overlay ||
-        !edit.clips.some((clip) => clip.assetId === overlay.assetId)
-      )
-        return `<div class="fx-shot" id="fx-shot-${id}">${main}</div>`;
+      const split =
+        overlay && edit.clips.some((clip) => clip.assetId === overlay.assetId);
       // The other clip takes the top half (left in landscape); the speaker stays below.
-      return `<div class="fx-shot fx-shot--split" id="fx-shot-${id}"><div class="fx-half fx-half--a">${clipVideo(overlay.assetId, start, overlay.in, end, false)}</div><div class="fx-half fx-half--b">${main}</div></div>`;
+      const inner = split
+        ? `<div class="fx-half fx-half--a">${clipVideo(overlay.assetId, start, overlay.in, end, false)}</div><div class="fx-half fx-half--b">${main}</div>`
+        : main;
+      // The picture sits in a frame of its own that the timeline animates (and
+      // the editor drags), over what fills the rest: black, a colour, or itself blurred.
+      const fill = cleanFill(segment.fill);
+      const filter = adjustFilter(segment.adjust);
+      const clip = maskClipPath(segment.mask);
+      const look = [
+        filter ? `filter:${filter}` : "",
+        clip ? `clip-path:${clip}` : "",
+      ]
+        .filter(Boolean)
+        .join(";");
+      const behind =
+        fill === "blur"
+          ? `<video class="fx-fillvid" data-motify-video src="${footageToken(segment.assetId, "video.mp4")}" data-start="${n(start)}" data-trim="${n(segment.in)}" data-end="${n(end)}" muted playsinline preload="metadata"></video>`
+          : "";
+      const colour =
+        fill && fill !== "blur" ? ` style="background:${fill}"` : "";
+      return `<div class="fx-shot" id="fx-shot-${id}"${colour}>${behind}<div class="fx-xf${split ? " fx-shot--split" : ""}" id="fx-xf-${id}"${look ? ` style="${escapeHtml(look)}"` : ""}>${inner}</div></div>`;
     })
     .join("\n    ");
   // Overlays over talk: their own layer above the shots; the talk's sound plays on below.
@@ -609,8 +693,19 @@ export function footageFiles(
       html: `<video class="fx-cutaway" id="fx-cut-${index}" ${video}></video>`,
     };
   });
+  // A higher overlay track draws over the lower ones.
+  const placedCuts = placeCutaways(edit);
   const layer = (under: boolean) =>
     overlays
+      .map((overlay, index) => {
+        const track = placedCuts[index]?.cutaway.layer ?? 0;
+        return track > 0
+          ? {
+              ...overlay,
+              html: `<div class="fx-track" style="z-index:${track}">${overlay.html}</div>`,
+            }
+          : overlay;
+      })
       .filter((overlay) => overlay.under === under)
       .map((overlay) => overlay.html)
       .join("\n    ");

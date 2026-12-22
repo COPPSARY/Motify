@@ -607,7 +607,887 @@ export interface FootageSegment {
   punch?: number;
   /** A card instead of a clip; `assetId` is then "" and `in`..`out` its length. */
   card?: FootageCard;
+  /** Where the picture sits in the frame; see ClipTransform. Absent: as shot. */
+  transform?: Partial<ClipTransform>;
+  /**
+   * Keyframed motion, per property. Each keyframe's `t` is a time in the
+   * source clip (like `in` and `out`), so a trim or a split keeps the
+   * animation on the same frames of picture.
+   */
+  keyframes?: Partial<Record<MotionProperty, Keyframe[]>>;
+  /** Colour and blur; see ClipAdjust. */
+  adjust?: ClipAdjust;
+  /** A shape the picture is cut to. */
+  mask?: ClipMask;
+  /** What shows where the picture does not cover the frame: a blurred copy of itself, or a colour. Black when absent. */
+  fill?: string;
+  /** How long the transition into this clip runs, in seconds; the style's own length when absent. */
+  transitionLength?: number;
 }
+
+// ---- Motion: transform, keyframes, adjustments, masks --------------------------------------
+
+/** The properties that move. x and y are in percent of the frame, rotation in degrees. */
+export type MotionProperty = "x" | "y" | "scale" | "rotation" | "opacity";
+export const MOTION_PROPERTIES: readonly MotionProperty[] = [
+  "x",
+  "y",
+  "scale",
+  "rotation",
+  "opacity",
+];
+export type ClipTransform = Record<MotionProperty, number>;
+export const DEFAULT_TRANSFORM: Readonly<ClipTransform> = {
+  x: 0,
+  y: 0,
+  scale: 1,
+  rotation: 0,
+  opacity: 1,
+};
+/** Each property's range, for the inspector and for cleaning what the AI writes. */
+export const MOTION_RANGE: Readonly<
+  Record<MotionProperty, { min: number; max: number; step: number }>
+> = {
+  x: { min: -100, max: 100, step: 0.5 },
+  y: { min: -100, max: 100, step: 0.5 },
+  scale: { min: 0.1, max: 4, step: 0.01 },
+  rotation: { min: -360, max: 360, step: 0.5 },
+  opacity: { min: 0, max: 1, step: 0.01 },
+};
+
+/** How a keyframe moves on to the next: steady, eased, or holding until it. */
+export type KeyEase = "linear" | "ease" | "in" | "out" | "hold";
+export const KEY_EASES: readonly KeyEase[] = [
+  "linear",
+  "ease",
+  "in",
+  "out",
+  "hold",
+];
+export interface Keyframe {
+  /** Source time, in seconds of the clip. */
+  t: number;
+  v: number;
+  /** How the value travels to the next keyframe; "ease" when absent. */
+  ease?: KeyEase;
+  /**
+   * A drawn curve, as CSS cubic-bezier(x1, y1, x2, y2); it replaces `ease`.
+   * x stays in 0..1; y may leave 0..1 to overshoot or wind up.
+   */
+  curve?: KeyCurve;
+}
+
+/** Cubic-bezier control points [x1, y1, x2, y2]. */
+export type KeyCurve = [number, number, number, number];
+/** How far a drawn curve's handles may reach above and below the line. */
+export const CURVE_Y = { min: -1, max: 2 } as const;
+
+/** The drawn curve each named ease plays, for the graph editor. */
+export const EASE_CURVE: Record<Exclude<KeyEase, "hold">, KeyCurve> = {
+  linear: [0, 0, 1, 1],
+  ease: [0.65, 0, 0.35, 1],
+  in: [0.55, 0, 1, 0.45],
+  out: [0, 0.55, 0.45, 1],
+};
+
+/** Ready-made curves past the named eases: overshoot, wind-up, snappy. */
+export const CURVE_PRESETS: readonly {
+  id: string;
+  label: string;
+  curve: KeyCurve;
+}[] = [
+  { id: "snap", label: "Snap", curve: [0.16, 1, 0.3, 1] },
+  { id: "overshoot", label: "Overshoot", curve: [0.34, 1.56, 0.64, 1] },
+  { id: "windup", label: "Wind-up", curve: [0.36, 0, 0.66, -0.56] },
+  { id: "spring", label: "Spring", curve: [0.68, -0.6, 0.32, 1.6] },
+  { id: "slowmid", label: "Slow middle", curve: [0.1, 0.8, 0.9, 0.2] },
+];
+
+/** Rounds and clamps a drawn curve; undefined when it is not one. */
+export function cleanCurve(curve: unknown): KeyCurve | undefined {
+  if (!Array.isArray(curve) || curve.length !== 4) return undefined;
+  if (!curve.every((n) => typeof n === "number" && Number.isFinite(n)))
+    return undefined;
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const x = (n: number) => r(Math.max(0, Math.min(1, n)));
+  const y = (n: number) => r(Math.max(CURVE_Y.min, Math.min(CURVE_Y.max, n)));
+  const [x1, y1, x2, y2] = curve as number[];
+  return [x(x1!), y(y1!), x(x2!), y(y2!)];
+}
+
+/** The progress a cubic-bezier curve gives at time `p` (0..1), as browsers solve it. */
+export function bezierAt(curve: KeyCurve, p: number): number {
+  const [x1, y1, x2, y2] = curve;
+  const x = Math.max(0, Math.min(1, p));
+  if (x === 0 || x === 1) return x;
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+  const sampleX = (t: number) => ((ax * t + bx) * t + cx) * t;
+  const slopeX = (t: number) => (3 * ax * t + 2 * bx) * t + cx;
+  let t = x;
+  for (let i = 0; i < 8; i += 1) {
+    const error = sampleX(t) - x;
+    if (Math.abs(error) < 1e-6) return ((ay * t + by) * t + cy) * t;
+    const slope = slopeX(t);
+    if (Math.abs(slope) < 1e-6) break;
+    t -= error / slope;
+  }
+  let lo = 0;
+  let hi = 1;
+  t = x;
+  for (let i = 0; i < 40; i += 1) {
+    const value = sampleX(t);
+    if (Math.abs(value - x) < 1e-6) break;
+    if (value < x) lo = t;
+    else hi = t;
+    t = (lo + hi) / 2;
+  }
+  return ((ay * t + by) * t + cy) * t;
+}
+
+/** How far along a keyframe's move is at `p` (0..1), by its drawn curve or its named ease. */
+export function keyProgress(
+  key: Pick<Keyframe, "ease" | "curve">,
+  p: number,
+): number {
+  const curve = cleanCurve(key.curve);
+  return curve ? bezierAt(curve, p) : easeAt(key.ease, p);
+}
+
+/** The curve a keyframe plays, for drawing: its own, or its named ease's. */
+export function keyCurveOf(
+  key: Pick<Keyframe, "ease" | "curve">,
+): KeyCurve | null {
+  const curve = cleanCurve(key.curve);
+  if (curve) return curve;
+  if (key.ease === "hold") return null;
+  return EASE_CURVE[key.ease ?? "ease"];
+}
+
+export interface ClipAdjust {
+  /** 1 is unchanged; 0..2. */
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  /** Degrees around the colour wheel, -180..180. */
+  hue?: number;
+  /** Warm (positive) or cool (negative), -1..1. */
+  warmth?: number;
+  /** Pixels at 1080p, 0..40. */
+  blur?: number;
+  /** A faded film look, 0..1. */
+  fade?: number;
+}
+
+export type MaskShape =
+  "rect" | "ellipse" | "diamond" | "heart" | "star" | "bars";
+export const MASK_SHAPES: readonly MaskShape[] = [
+  "rect",
+  "ellipse",
+  "diamond",
+  "heart",
+  "star",
+  "bars",
+];
+export interface ClipMask {
+  shape: MaskShape;
+  /** How much of the frame the shape covers, 0.2..1. */
+  size: number;
+  /** Corner rounding of a rectangle, 0..0.5 of its short side. */
+  round?: number;
+}
+
+/** GSAP's power2 curves, so the inspector shows what the film plays. */
+export function easeAt(ease: KeyEase | undefined, p: number): number {
+  const x = Math.max(0, Math.min(1, p));
+  switch (ease ?? "ease") {
+    case "linear":
+      return x;
+    case "hold":
+      return x >= 1 ? 1 : 0;
+    case "in":
+      return x * x * x;
+    case "out":
+      return 1 - (1 - x) ** 3;
+    default:
+      return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+  }
+}
+
+/** The GSAP ease a keyframe's curve plays with. */
+export function gsapEase(ease: KeyEase | undefined): string {
+  return (
+    { linear: "none", in: "power2.in", out: "power2.out", hold: "none" }[
+      ease as string
+    ] ?? "power2.inOut"
+  );
+}
+
+/** A property's resting value: the transform's, or the default. */
+export function baseMotion(
+  segment: Pick<FootageSegment, "transform">,
+  property: MotionProperty,
+): number {
+  const value = segment.transform?.[property];
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : DEFAULT_TRANSFORM[property];
+}
+
+/** Sorted keyframes of one property; empty when it is not animated. */
+export function keysOf(
+  segment: Pick<FootageSegment, "keyframes">,
+  property: MotionProperty,
+): Keyframe[] {
+  return [...(segment.keyframes?.[property] ?? [])].sort((a, b) => a.t - b.t);
+}
+
+/** A property's value at source time `t`: between its keyframes, or its resting value. */
+export function motionAt(
+  segment: Pick<FootageSegment, "transform" | "keyframes">,
+  property: MotionProperty,
+  t: number,
+): number {
+  const keys = keysOf(segment, property);
+  if (keys.length === 0) return baseMotion(segment, property);
+  if (t <= keys[0]!.t) return keys[0]!.v;
+  for (let index = 0; index < keys.length - 1; index += 1) {
+    const from = keys[index]!;
+    const to = keys[index + 1]!;
+    if (t < to.t) {
+      const span = to.t - from.t;
+      const p = span <= 0 ? 1 : keyProgress(from, (t - from.t) / span);
+      return from.v + (to.v - from.v) * p;
+    }
+  }
+  return keys[keys.length - 1]!.v;
+}
+
+/** The whole transform at source time `t`. */
+export function transformAt(
+  segment: Pick<FootageSegment, "transform" | "keyframes">,
+  t: number,
+): ClipTransform {
+  return Object.fromEntries(
+    MOTION_PROPERTIES.map((property) => [
+      property,
+      motionAt(segment, property, t),
+    ]),
+  ) as ClipTransform;
+}
+
+/** True when anything here changes how the picture is drawn. */
+export function hasMotion(segment: FootageSegment): boolean {
+  const moved = MOTION_PROPERTIES.some(
+    (property) =>
+      keysOf(segment, property).length > 0 ||
+      baseMotion(segment, property) !== DEFAULT_TRANSFORM[property],
+  );
+  return (
+    moved ||
+    adjustFilter(segment.adjust) !== "" ||
+    Boolean(segment.mask) ||
+    Boolean(segment.fill)
+  );
+}
+
+/** Two keyframes this close (a frame at 30 fps) are the same one. */
+export const KEY_SNAP = 1 / 60;
+
+const clampMotion = (property: MotionProperty, value: number) =>
+  round(
+    Math.max(
+      MOTION_RANGE[property].min,
+      Math.min(MOTION_RANGE[property].max, value),
+    ),
+  );
+
+/**
+ * Sets a property at source time `t`. An animated property gets a keyframe
+ * there (or the one there changes); one that is not keeps the value as its
+ * resting value, the same for the whole clip.
+ */
+export function setMotion(
+  edit: FootageEdit,
+  id: string,
+  property: MotionProperty,
+  value: number,
+  t: number,
+): FootageEdit {
+  return mapSegment(edit, id, (segment) => {
+    const v = clampMotion(property, value);
+    const keys = keysOf(segment, property);
+    if (keys.length === 0)
+      return { ...segment, transform: { ...segment.transform, [property]: v } };
+    const at = keys.findIndex((key) => Math.abs(key.t - t) <= KEY_SNAP);
+    const next =
+      at === -1
+        ? [...keys, { t: round(t), v }].sort((a, b) => a.t - b.t)
+        : keys.map((key, index) => (index === at ? { ...key, v } : key));
+    return {
+      ...segment,
+      keyframes: { ...segment.keyframes, [property]: next },
+    };
+  });
+}
+
+/** Adds a keyframe at `t` with the value playing there, or takes off the one already there. */
+export function toggleKeyframe(
+  edit: FootageEdit,
+  id: string,
+  property: MotionProperty,
+  t: number,
+): FootageEdit {
+  return mapSegment(edit, id, (segment) => {
+    const keys = keysOf(segment, property);
+    const at = keys.findIndex((key) => Math.abs(key.t - t) <= KEY_SNAP);
+    if (at !== -1) {
+      const left = keys.filter((_, index) => index !== at);
+      // The last keyframe gone, its value stays as the resting one.
+      const transform =
+        left.length === 0
+          ? { ...segment.transform, [property]: keys[at]!.v }
+          : segment.transform;
+      return withKeys({ ...segment, transform }, property, left);
+    }
+    const v = motionAt(segment, property, t);
+    return withKeys(
+      segment,
+      property,
+      [...keys, { t: round(t), v: round(v) }].sort((a, b) => a.t - b.t),
+    );
+  });
+}
+
+/** Sets how the keyframe at `t` moves on to the next. */
+export function setKeyEase(
+  edit: FootageEdit,
+  id: string,
+  property: MotionProperty,
+  t: number,
+  ease: KeyEase,
+): FootageEdit {
+  return mapSegment(edit, id, (segment) =>
+    withKeys(
+      segment,
+      property,
+      keysOf(segment, property).map((key) => {
+        if (Math.abs(key.t - t) > KEY_SNAP) return key;
+        const { curve: _drawn, ...rest } = key;
+        void _drawn;
+        return { ...rest, ease };
+      }),
+    ),
+  );
+}
+
+/** Draws the curve the keyframe at `t` moves on to the next with. */
+export function setKeyCurve(
+  edit: FootageEdit,
+  id: string,
+  property: MotionProperty,
+  t: number,
+  curve: KeyCurve,
+): FootageEdit {
+  const clean = cleanCurve(curve);
+  if (!clean) return edit;
+  return mapSegment(edit, id, (segment) =>
+    withKeys(
+      segment,
+      property,
+      keysOf(segment, property).map((key) => {
+        if (Math.abs(key.t - t) > KEY_SNAP) return key;
+        const { ease: _named, ...rest } = key;
+        void _named;
+        return { ...rest, curve: clean };
+      }),
+    ),
+  );
+}
+
+/**
+ * Moves every keyframe at source time `from` to `to`, kept inside the clip and
+ * clear of the keyframes either side; returns the same edit when nothing moves.
+ */
+export function moveKeyframes(
+  edit: FootageEdit,
+  id: string,
+  from: number,
+  to: number,
+): FootageEdit {
+  const segment = edit.segments.find((item) => item.id === id);
+  if (!segment) return edit;
+  let lo = segment.in;
+  let hi = segment.out;
+  for (const t of keyTimes(segment)) {
+    if (Math.abs(t - from) <= KEY_SNAP) continue;
+    if (t < from) lo = Math.max(lo, t + KEY_SNAP * 1.5);
+    else hi = Math.min(hi, t - KEY_SNAP * 1.5);
+  }
+  const target = Math.round(Math.max(lo, Math.min(hi, to)) * 1000) / 1000;
+  if (Math.abs(target - from) < 1e-4) return edit;
+  return mapSegment(edit, id, (item) => {
+    let next = item;
+    for (const property of MOTION_PROPERTIES) {
+      const keys = keysOf(item, property);
+      if (!keys.some((key) => Math.abs(key.t - from) <= KEY_SNAP)) continue;
+      next = withKeys(
+        next,
+        property,
+        keys
+          .map((key) =>
+            Math.abs(key.t - from) <= KEY_SNAP ? { ...key, t: target } : key,
+          )
+          .sort((a, b) => a.t - b.t),
+      );
+    }
+    return next;
+  });
+}
+
+/** Puts motion back as shot: one property, or all of them with no property named. */
+export function resetMotion(
+  edit: FootageEdit,
+  id: string,
+  property?: MotionProperty,
+): FootageEdit {
+  return mapSegment(edit, id, (segment) => {
+    if (!property) {
+      const { transform: _t, keyframes: _k, ...rest } = segment;
+      return rest;
+    }
+    const { [property]: _value, ...transform } = segment.transform ?? {};
+    return withKeys({ ...segment, transform }, property, []);
+  });
+}
+
+function withKeys(
+  segment: FootageSegment,
+  property: MotionProperty,
+  keys: Keyframe[],
+): FootageSegment {
+  const { [property]: _old, ...others } = segment.keyframes ?? {};
+  const keyframes = keys.length > 0 ? { ...others, [property]: keys } : others;
+  const { keyframes: _keys, transform, ...rest } = segment;
+  return {
+    ...rest,
+    ...(Object.keys(keyframes).length > 0 ? { keyframes } : {}),
+    ...(transform && Object.keys(transform).length > 0 ? { transform } : {}),
+  };
+}
+
+function mapSegment(
+  edit: FootageEdit,
+  id: string,
+  change: (segment: FootageSegment) => FootageSegment,
+): FootageEdit {
+  if (!edit.segments.some((segment) => segment.id === id)) return edit;
+  return {
+    ...edit,
+    segments: edit.segments.map((segment) =>
+      segment.id === id ? change(segment) : segment,
+    ),
+  };
+}
+
+/** Every keyframe time of a segment, across its properties, once each. */
+export function keyTimes(segment: FootageSegment): number[] {
+  const times: number[] = [];
+  for (const property of MOTION_PROPERTIES)
+    for (const key of keysOf(segment, property))
+      if (!times.some((time) => Math.abs(time - key.t) <= KEY_SNAP))
+        times.push(key.t);
+  return times.sort((a, b) => a - b);
+}
+
+// ---- Animation presets: one click writes the keyframes --------------------------------------
+
+export type MotionPresetGroup = "in" | "out" | "clip";
+export interface MotionPreset {
+  id: string;
+  label: string;
+  group: MotionPresetGroup;
+  /** Keyframes from the clip's first (in) or last (out) moment, or across all of it (clip). */
+  keys: (length: number) => Partial<Record<MotionProperty, Keyframe[]>>;
+}
+
+const IN_LENGTH = 0.5;
+const k = (t: number, v: number, ease: KeyEase = "out"): Keyframe => ({
+  t,
+  v,
+  ease,
+});
+
+export const MOTION_PRESETS: readonly MotionPreset[] = [
+  {
+    id: "fade-in",
+    label: "Fade in",
+    group: "in",
+    keys: () => ({ opacity: [k(0, 0), k(IN_LENGTH, 1)] }),
+  },
+  {
+    id: "zoom-in",
+    label: "Zoom in",
+    group: "in",
+    keys: () => ({
+      scale: [k(0, 1.35), k(IN_LENGTH, 1)],
+      opacity: [k(0, 0), k(0.25, 1)],
+    }),
+  },
+  {
+    id: "pop",
+    label: "Pop",
+    group: "in",
+    keys: () => ({
+      scale: [k(0, 0.6), k(0.28, 1.06, "ease"), k(0.45, 1)],
+      opacity: [k(0, 0), k(0.15, 1)],
+    }),
+  },
+  {
+    id: "slide-up",
+    label: "Slide up",
+    group: "in",
+    keys: () => ({
+      y: [k(0, 30), k(IN_LENGTH, 0)],
+      opacity: [k(0, 0), k(0.3, 1)],
+    }),
+  },
+  {
+    id: "slide-left",
+    label: "Slide in",
+    group: "in",
+    keys: () => ({
+      x: [k(0, 40), k(IN_LENGTH, 0)],
+      opacity: [k(0, 0), k(0.3, 1)],
+    }),
+  },
+  {
+    id: "spin-in",
+    label: "Spin in",
+    group: "in",
+    keys: () => ({
+      rotation: [k(0, -18), k(IN_LENGTH, 0)],
+      scale: [k(0, 1.3), k(IN_LENGTH, 1)],
+    }),
+  },
+  {
+    id: "fade-out",
+    label: "Fade out",
+    group: "out",
+    keys: (length) => ({
+      opacity: [k(length - IN_LENGTH, 1, "in"), k(length, 0)],
+    }),
+  },
+  {
+    id: "zoom-out",
+    label: "Zoom away",
+    group: "out",
+    keys: (length) => ({
+      scale: [k(length - IN_LENGTH, 1, "in"), k(length, 1.35)],
+      opacity: [k(length - 0.25, 1, "in"), k(length, 0)],
+    }),
+  },
+  {
+    id: "slide-down",
+    label: "Slide down",
+    group: "out",
+    keys: (length) => ({
+      y: [k(length - IN_LENGTH, 0, "in"), k(length, 30)],
+      opacity: [k(length - 0.3, 1, "in"), k(length, 0)],
+    }),
+  },
+  {
+    id: "shrink",
+    label: "Shrink",
+    group: "out",
+    keys: (length) => ({
+      scale: [k(length - IN_LENGTH, 1, "in"), k(length, 0.4)],
+      opacity: [k(length - 0.2, 1, "in"), k(length, 0)],
+    }),
+  },
+  {
+    id: "ken-burns",
+    label: "Ken Burns",
+    group: "clip",
+    keys: (length) => ({
+      scale: [k(0, 1, "linear"), k(length, 1.18)],
+      x: [k(0, 0, "linear"), k(length, -4)],
+    }),
+  },
+  {
+    id: "slow-zoom",
+    label: "Slow zoom out",
+    group: "clip",
+    keys: (length) => ({ scale: [k(0, 1.22, "linear"), k(length, 1)] }),
+  },
+  {
+    id: "pan-left",
+    label: "Pan left",
+    group: "clip",
+    keys: (length) => ({
+      scale: [k(0, 1.2, "linear")],
+      x: [k(0, 7, "linear"), k(length, -7)],
+    }),
+  },
+  {
+    id: "pan-right",
+    label: "Pan right",
+    group: "clip",
+    keys: (length) => ({
+      scale: [k(0, 1.2, "linear")],
+      x: [k(0, -7, "linear"), k(length, 7)],
+    }),
+  },
+  {
+    id: "drift-up",
+    label: "Drift up",
+    group: "clip",
+    keys: (length) => ({
+      scale: [k(0, 1.15, "linear")],
+      y: [k(0, 5, "linear"), k(length, -5)],
+    }),
+  },
+  {
+    id: "tilt",
+    label: "Tilt",
+    group: "clip",
+    keys: (length) => ({
+      scale: [k(0, 1.18, "linear")],
+      rotation: [k(0, -3, "ease"), k(length, 3)],
+    }),
+  },
+];
+
+/**
+ * Writes a preset's keyframes on a clip. An "in" preset replaces what its
+ * properties did at the start, an "out" one what they did at the end, and a
+ * "clip" one replaces their motion everywhere; the rest is kept, so a fade in
+ * and a fade out go together.
+ */
+export function applyMotionPreset(
+  edit: FootageEdit,
+  id: string,
+  presetId: string,
+): FootageEdit {
+  const preset = MOTION_PRESETS.find((item) => item.id === presetId);
+  if (!preset) return edit;
+  return mapSegment(edit, id, (segment) => {
+    const length = segment.out - segment.in;
+    const written = preset.keys(length);
+    let next = segment;
+    for (const property of Object.keys(written) as MotionProperty[]) {
+      const keys = (written[property] ?? []).map((key) => ({
+        ...key,
+        t: round(segment.in + Math.max(0, Math.min(length, key.t))),
+      }));
+      const from = keys[0]?.t ?? segment.in;
+      const to = keys[keys.length - 1]?.t ?? segment.out;
+      const kept =
+        preset.group === "clip"
+          ? []
+          : keysOf(next, property).filter(
+              (key) => key.t < from - KEY_SNAP || key.t > to + KEY_SNAP,
+            );
+      next = withKeys(
+        next,
+        property,
+        [...kept, ...keys].sort((a, b) => a.t - b.t),
+      );
+    }
+    return next;
+  });
+}
+
+/** Takes off every keyframe a group of presets would write: the clip's in, out, or whole motion. */
+export function clearMotionGroup(
+  edit: FootageEdit,
+  id: string,
+  group: MotionPresetGroup,
+): FootageEdit {
+  return mapSegment(edit, id, (segment) => {
+    if (group === "clip") {
+      const { keyframes: _k, ...rest } = segment;
+      return rest;
+    }
+    let next = segment;
+    const edge =
+      group === "in" ? segment.in + IN_LENGTH : segment.out - IN_LENGTH;
+    for (const property of MOTION_PROPERTIES)
+      next = withKeys(
+        next,
+        property,
+        keysOf(next, property).filter((key) =>
+          group === "in" ? key.t > edge + KEY_SNAP : key.t < edge - KEY_SNAP,
+        ),
+      );
+    return next;
+  });
+}
+
+// ---- Filters, adjustments and masks ----------------------------------------------------------
+
+export interface FilterPreset {
+  id: string;
+  label: string;
+  adjust: ClipAdjust;
+}
+export const FILTER_PRESETS: readonly FilterPreset[] = [
+  { id: "none", label: "None", adjust: {} },
+  { id: "vivid", label: "Vivid", adjust: { saturation: 1.45, contrast: 1.12 } },
+  { id: "warm", label: "Warm", adjust: { warmth: 0.45, saturation: 1.1 } },
+  { id: "cool", label: "Cool", adjust: { warmth: -0.45, contrast: 1.05 } },
+  { id: "mono", label: "Mono", adjust: { saturation: 0, contrast: 1.15 } },
+  {
+    id: "noir",
+    label: "Noir",
+    adjust: { saturation: 0, contrast: 1.5, brightness: 0.85 },
+  },
+  {
+    id: "film",
+    label: "Film",
+    adjust: { fade: 0.35, warmth: 0.2, contrast: 0.95 },
+  },
+  {
+    id: "dream",
+    label: "Dream",
+    adjust: { brightness: 1.1, saturation: 1.2, fade: 0.25, blur: 1.2 },
+  },
+  {
+    id: "punch",
+    label: "Punch",
+    adjust: { contrast: 1.35, saturation: 1.25, brightness: 0.95 },
+  },
+  {
+    id: "dusk",
+    label: "Dusk",
+    adjust: { hue: -18, warmth: 0.35, brightness: 0.9 },
+  },
+];
+
+const ADJUST_RANGE: Readonly<Record<keyof ClipAdjust, [number, number]>> = {
+  brightness: [0, 2],
+  contrast: [0, 2],
+  saturation: [0, 2],
+  hue: [-180, 180],
+  warmth: [-1, 1],
+  blur: [0, 40],
+  fade: [0, 1],
+};
+
+/** An adjustment kept inside its range, with what changes nothing taken out. */
+export function cleanAdjust(
+  adjust: ClipAdjust | undefined,
+): ClipAdjust | undefined {
+  if (!adjust) return undefined;
+  const neutral: ClipAdjust = {
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    hue: 0,
+    warmth: 0,
+    blur: 0,
+    fade: 0,
+  };
+  const out: ClipAdjust = {};
+  for (const key of Object.keys(ADJUST_RANGE) as (keyof ClipAdjust)[]) {
+    const value = adjust[key];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    const [min, max] = ADJUST_RANGE[key];
+    const clamped = round(Math.max(min, Math.min(max, value)));
+    if (clamped !== neutral[key]) out[key] = clamped;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * The CSS filter an adjustment is drawn with. A blur is in 1080p pixels
+ * scaled by the film's --fx-unit, so it looks the same in the editor and the export.
+ */
+export function adjustFilter(adjust: ClipAdjust | undefined): string {
+  const clean = cleanAdjust(adjust);
+  if (!clean) return "";
+  const parts: string[] = [];
+  const warmth = clean.warmth ?? 0;
+  const fade = clean.fade ?? 0;
+  const brightness = (clean.brightness ?? 1) * (1 + fade * 0.08);
+  const contrast = (clean.contrast ?? 1) * (1 - fade * 0.3);
+  const saturation = (clean.saturation ?? 1) * (1 - fade * 0.25);
+  if (brightness !== 1) parts.push(`brightness(${round(brightness)})`);
+  if (contrast !== 1) parts.push(`contrast(${round(contrast)})`);
+  if (saturation !== 1) parts.push(`saturate(${round(saturation)})`);
+  // Warmth: a touch of sepia pulled toward orange, or a turn toward blue.
+  if (warmth > 0) parts.push(`sepia(${round(warmth * 0.5)})`);
+  const hue = (clean.hue ?? 0) + (warmth < 0 ? warmth * -25 : warmth * -8);
+  if (hue !== 0) parts.push(`hue-rotate(${round(hue)}deg)`);
+  if (clean.blur)
+    parts.push(`blur(calc(${round(clean.blur)}px * var(--fx-unit, 1)))`);
+  return parts.join(" ");
+}
+
+/** The CSS clip-path a mask cuts the picture to. */
+export function maskClipPath(mask: ClipMask | undefined): string {
+  if (!mask) return "";
+  const size = Math.max(0.2, Math.min(1, mask.size));
+  const half = (size * 100) / 2;
+  const lo = round(50 - half);
+  const hi = round(50 + half);
+  switch (mask.shape) {
+    case "ellipse":
+      return `ellipse(${round(half)}% ${round(half)}% at 50% 50%)`;
+    case "diamond":
+      return `polygon(50% ${lo}%, ${hi}% 50%, 50% ${hi}%, ${lo}% 50%)`;
+    case "bars": {
+      // Cinema bars: the picture letterboxed; a smaller size means thicker bars.
+      const bar = round((1 - size) * 30);
+      return `inset(${bar}% 0 ${bar}% 0)`;
+    }
+    case "star": {
+      const points: string[] = [];
+      for (let index = 0; index < 10; index += 1) {
+        const radius = index % 2 === 0 ? half : half * 0.45;
+        const angle = (Math.PI / 5) * index - Math.PI / 2;
+        points.push(
+          `${round(50 + radius * Math.cos(angle))}% ${round(50 + radius * Math.sin(angle))}%`,
+        );
+      }
+      return `polygon(${points.join(", ")})`;
+    }
+    case "heart": {
+      const points: string[] = [];
+      for (let index = 0; index < 32; index += 1) {
+        const a = (Math.PI * 2 * index) / 32;
+        const x = 16 * Math.sin(a) ** 3;
+        const y = -(
+          13 * Math.cos(a) -
+          5 * Math.cos(2 * a) -
+          2 * Math.cos(3 * a) -
+          Math.cos(4 * a)
+        );
+        points.push(
+          `${round(50 + (x / 17) * half)}% ${round(50 + ((y + 2) / 17) * half)}%`,
+        );
+      }
+      return `polygon(${points.join(", ")})`;
+    }
+    default: {
+      const corner = round(Math.max(0, Math.min(0.5, mask.round ?? 0)) * 100);
+      return `inset(${lo}% ${lo}% ${lo}% ${lo}%${corner ? ` round ${corner}%` : ""})`;
+    }
+  }
+}
+
+/** A colour as a fill, or "blur": anything else is not one. */
+export function cleanFill(fill: string | undefined): string | undefined {
+  if (fill === "blur") return fill;
+  return fill && /^#[0-9a-f]{6}$/i.test(fill) ? fill.toLowerCase() : undefined;
+}
+
+/** Transition lengths the editor offers, in seconds. */
+export const TRANSITION_LENGTH = { min: 0.1, max: 1.5 } as const;
 
 /** The longest a card may run, in seconds. */
 export const MAX_CARD_SECONDS = 8;
@@ -638,7 +1518,172 @@ export interface FootageTitle {
   duration: number;
   style: FootageTitleStyle;
   position: "top" | "center" | "bottom";
+  /** A look on the letters: an outline, a shadow, a glow, a box behind, neon. */
+  effect?: TextEffect;
+  /** How it comes on, in place of the style's own entrance. */
+  enter?: TextEnter;
+  /** Its size against the style's own, 0.5–2. */
+  size?: number;
+  /** A face from TITLE_FONTS; the video's own when absent. */
+  font?: TitleFont;
+  /** Boldness, 300–900; the style's own when absent. */
+  weight?: number;
+  /** How the lines line up; the style's own when absent. */
+  align?: TitleAlign;
+  /** Letter spacing in em, -0.1..0.5; none when absent. */
+  spacing?: number;
 }
+
+/** The faces a title can use: the ones every film already embeds. */
+export type TitleFont =
+  | "Inter"
+  | "Plus Jakarta Sans"
+  | "Space Grotesk"
+  | "Fraunces"
+  | "JetBrains Mono"
+  | "Oswald"
+  | "Kantumruy Pro";
+export const TITLE_FONTS: readonly TitleFont[] = [
+  "Kantumruy Pro",
+  "Inter",
+  "Plus Jakarta Sans",
+  "Space Grotesk",
+  "Oswald",
+  "Fraunces",
+  "JetBrains Mono",
+];
+export type TitleAlign = "left" | "center" | "right";
+
+/** A ready-made look: a style with its font, effect and entrance. */
+export interface TextTemplate {
+  id: string;
+  label: string;
+  /** The words the tile shows. */
+  sample: string;
+  style: FootageTitleStyle;
+  patch: Partial<
+    Pick<
+      FootageTitle,
+      "position" | "effect" | "enter" | "font" | "weight" | "size" | "spacing"
+    >
+  >;
+}
+export const TEXT_TEMPLATES: readonly TextTemplate[] = [
+  {
+    id: "clean",
+    label: "Clean",
+    sample: "Aa",
+    style: "headline",
+    patch: { enter: "rise" },
+  },
+  {
+    id: "subtitle",
+    label: "Subtitle box",
+    sample: "Hello",
+    style: "headline",
+    patch: { effect: "box", position: "bottom", size: 0.7, enter: "fade" },
+  },
+  {
+    id: "statement",
+    label: "Big statement",
+    sample: "WOW",
+    style: "kinetic",
+    patch: { position: "center", enter: "pop" },
+  },
+  {
+    id: "outline",
+    label: "Bold outline",
+    sample: "BOLD",
+    style: "kinetic",
+    patch: { effect: "outline", position: "center", enter: "drop" },
+  },
+  {
+    id: "neon",
+    label: "Neon",
+    sample: "Neon",
+    style: "headline",
+    patch: {
+      effect: "neon",
+      font: "Space Grotesk",
+      position: "center",
+      enter: "blur",
+    },
+  },
+  {
+    id: "typewriter",
+    label: "Typewriter",
+    sample: "type_",
+    style: "headline",
+    patch: {
+      font: "JetBrains Mono",
+      weight: 500,
+      size: 0.75,
+      enter: "typewriter",
+    },
+  },
+  {
+    id: "elegant",
+    label: "Elegant",
+    sample: "Aa",
+    style: "headline",
+    patch: { font: "Fraunces", weight: 500, position: "center", enter: "blur" },
+  },
+  {
+    id: "name",
+    label: "Name tag",
+    sample: "Dara",
+    style: "lower-third",
+    patch: { position: "bottom", enter: "rise" },
+  },
+  {
+    id: "sticker",
+    label: "Price sticker",
+    sample: "-20%",
+    style: "badge",
+    patch: { position: "center", enter: "pop" },
+  },
+  {
+    id: "cta",
+    label: "Call to action",
+    sample: "Shop",
+    style: "cta",
+    patch: { position: "bottom", enter: "rise" },
+  },
+];
+
+/** Adds `template` at `at`, as addTitle does, with the template's look. */
+export function addTitleFrom(
+  edit: FootageEdit,
+  at: number,
+  template: TextTemplate,
+): FootageEdit {
+  const next = addTitle(edit, at, template.style);
+  const added = next.titles[next.titles.length - 1];
+  return added ? updateTitle(next, added.id, template.patch) : next;
+}
+export const TITLE_WEIGHTS = [300, 400, 500, 600, 700, 800, 900] as const;
+export const TITLE_SPACING = { min: -0.1, max: 0.5 } as const;
+
+export type TextEffect = "outline" | "shadow" | "glow" | "box" | "neon";
+export const TEXT_EFFECTS: readonly TextEffect[] = [
+  "outline",
+  "shadow",
+  "glow",
+  "box",
+  "neon",
+];
+export type TextEnter =
+  "fade" | "pop" | "rise" | "typewriter" | "words" | "blur" | "drop";
+export const TEXT_ENTERS: readonly TextEnter[] = [
+  "fade",
+  "pop",
+  "rise",
+  "typewriter",
+  "words",
+  "blur",
+  "drop",
+];
+export const TEXT_SIZE = { min: 0.5, max: 2 } as const;
 
 export interface FootageMusic {
   trackId: string;
@@ -927,6 +1972,45 @@ export interface FootageCutaway {
   card?: FootageCard;
   /** "paper": a picture shown as a print on textured paper, the documentary style's look. */
   look?: "paper";
+  /**
+   * Its overlay track: 0 (absent) is the first, over the main video; a higher
+   * one is drawn over the lower ones, as tracks stack in any editor.
+   */
+  layer?: number;
+}
+
+/** How many overlay tracks a video can have. */
+export const OVERLAY_LAYERS = 6;
+
+/** The overlay tracks in use: one more than the highest, at least one. */
+export function overlayLayerCount(edit: FootageEdit): number {
+  let top = 0;
+  for (const cutaway of edit.cutaways ?? [])
+    top = Math.max(top, cutaway.layer ?? 0);
+  return Math.min(OVERLAY_LAYERS, top + 1);
+}
+
+/**
+ * Moves an overlay to another track. The tracks above an emptied one keep
+ * their numbers, so drawing order never jumps; empty top tracks just go away.
+ */
+export function setCutawayLayer(
+  edit: FootageEdit,
+  id: string,
+  layer: number,
+): FootageEdit {
+  const target = Math.max(0, Math.min(OVERLAY_LAYERS - 1, Math.round(layer)));
+  const cutaways = edit.cutaways ?? [];
+  const cut = cutaways.find((item) => item.id === id);
+  if (!cut || (cut.layer ?? 0) === target) return edit;
+  return {
+    ...edit,
+    cutaways: cutaways.map((item) => {
+      if (item.id !== id) return item;
+      const { layer: _old, ...rest } = item;
+      return target > 0 ? { ...rest, layer: target } : rest;
+    }),
+  };
 }
 
 /** One line of a voice-over: Kiri's reading of `text`, on the video's clock. */
@@ -1229,7 +2313,15 @@ export function moveCutaway(
   const added = moved.cutaways![moved.cutaways!.length - 1]!;
   return {
     ...moved,
-    cutaways: [...without.cutaways!, { ...added, id: cut.id }],
+    cutaways: [
+      ...without.cutaways!,
+      {
+        ...added,
+        id: cut.id,
+        ...(cut.look ? { look: cut.look } : {}),
+        ...(cut.layer ? { layer: cut.layer } : {}),
+      },
+    ],
   };
 }
 
@@ -1733,6 +2825,117 @@ export function splitAt(edit: FootageEdit, time: number): FootageEdit {
   return withSegments(edit, segments);
 }
 
+/**
+ * Trims the segment under the playhead up to it, from one side: "start"
+ * drops what plays before the playhead (Q in pro editors), "end" what plays
+ * after it (W). The rest of the video closes up behind it.
+ */
+export function trimToPlayhead(
+  edit: FootageEdit,
+  time: number,
+  side: "start" | "end",
+): FootageEdit {
+  const placed = placeSegments(edit).find(
+    (item) => time > item.start + 0.001 && time < item.end - 0.001,
+  );
+  if (!placed) return edit;
+  const into = time - placed.start;
+  const { segment } = placed;
+  // Too little would be left: the edge stays where it is.
+  if (side === "start" && placed.end - time < MIN_SEGMENT) return edit;
+  if (side === "end" && into < MIN_SEGMENT) return edit;
+  return side === "start"
+    ? trimSegment(edit, segment.id, { in: segment.in + into })
+    : trimSegment(edit, segment.id, { out: segment.in + into });
+}
+
+/** A segment's copy with its own id, ready to go in again. */
+function copyOfSegment(segment: FootageSegment): FootageSegment {
+  return { ...structuredClone(segment), id: newId("s") };
+}
+
+/** Each segment named goes in again right after itself. */
+export function duplicateSegments(
+  edit: FootageEdit,
+  ids: readonly string[],
+): FootageEdit {
+  if (!edit.segments.some((segment) => ids.includes(segment.id))) return edit;
+  const segments: FootageSegment[] = [];
+  for (const segment of edit.segments) {
+    segments.push(segment);
+    if (ids.includes(segment.id))
+      segments.push({ ...copyOfSegment(segment), transition: "cut" });
+  }
+  return withSegments(edit, segments);
+}
+
+/**
+ * Pastes copied segments at the playhead. Inside a clip, that clip is split
+ * there and the paste goes between the halves; near a cut, it goes at the cut.
+ * Segments whose clip is no longer in the edit are skipped.
+ */
+export function insertSegmentsAt(
+  edit: FootageEdit,
+  copied: readonly FootageSegment[],
+  time: number,
+): FootageEdit {
+  const usable = copied.filter(
+    (segment) => segment.card || clipOf(edit, segment.assetId),
+  );
+  if (usable.length === 0) return edit;
+  const split = splitAt(edit, time);
+  const placed = placeSegments(split);
+  // The cut nearest the playhead: after every segment that ends by then.
+  let index = placed.filter((item) => item.end <= time + 0.05).length;
+  if (split === edit) {
+    const under = placed.find((item) => time > item.start && time < item.end);
+    if (under)
+      index =
+        time - under.start < under.end - time ? under.index : under.index + 1;
+  }
+  const segments = [...split.segments];
+  segments.splice(index, 0, ...usable.map(copyOfSegment));
+  return withSegments(split, segments);
+}
+
+/** Mutes the segments named, or brings their sound back if all are muted already. */
+export function toggleSegmentsMuted(
+  edit: FootageEdit,
+  ids: readonly string[],
+): FootageEdit {
+  const chosen = edit.segments.filter((segment) => ids.includes(segment.id));
+  if (chosen.length === 0) return edit;
+  const unmute = chosen.every((segment) => segment.volume === 0);
+  return withSegments(
+    edit,
+    edit.segments.map((segment) =>
+      ids.includes(segment.id)
+        ? { ...segment, volume: unmute ? 1 : 0 }
+        : segment,
+    ),
+  );
+}
+
+/** How close, in seconds, a marker has to be to the playhead for M to take it off. */
+export const MARKER_REACH = 0.08;
+
+/**
+ * Drops a marker at `time`, or takes off the one already there. Markers are
+ * the editor's own notes on the ruler: they are kept beside the edit, not in
+ * it, because the backend reads the edit with a strict schema.
+ */
+export function toggleMarker(
+  markers: readonly number[],
+  time: number,
+): number[] {
+  const near = markers.findIndex(
+    (marker) => Math.abs(marker - time) <= MARKER_REACH,
+  );
+  return near === -1
+    ? [...markers, round(Math.max(0, time))].sort((a, b) => a - b)
+    : markers.filter((_, index) => index !== near);
+}
+
 export function removeSegment(edit: FootageEdit, id: string): FootageEdit {
   return withSegments(
     edit,
@@ -1929,6 +3132,11 @@ export function updateCue(
   };
 }
 
+/** The words a new title starts with, selected so typing replaces them. */
+export const NEW_TITLE_TEXT = "ចំណងជើង";
+/** The words a new price badge starts with. */
+export const NEW_BADGE_TEXT = "-20%";
+
 export function addTitle(
   edit: FootageEdit,
   at: number,
@@ -1942,7 +3150,7 @@ export function addTitle(
       ...edit.titles,
       {
         id: newId("t"),
-        text: style === "badge" ? "-20%" : "ចំណងជើង",
+        text: style === "badge" ? NEW_BADGE_TEXT : NEW_TITLE_TEXT,
         start,
         duration: round(Math.min(3, Math.max(1, total - start))),
         style,

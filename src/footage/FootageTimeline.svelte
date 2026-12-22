@@ -1,11 +1,23 @@
+<script lang="ts" context="module">
+  import type { FootageSegment } from "./edit";
+  /** Copied clips, kept across projects for the session, as in any editor. */
+  let clipboard: FootageSegment[] = [];
+</script>
+
 <script lang="ts">
-  import { tick } from "svelte";
+  import { afterUpdate, onMount, tick } from "svelte";
   import {
+    ArrowLeftToLine,
+    ArrowRightToLine,
+    Bookmark,
     Captions,
+    CopyPlus,
+    Keyboard,
     Maximize2,
     Eraser,
     Film,
     Layers,
+    Plus,
     Music,
     Redo2,
     Scissors,
@@ -17,6 +29,10 @@
     ZoomOut,
   } from "lucide-svelte";
   import { clipStatuses } from "./clips";
+  import FootageContextMenu, {
+    type MenuEntry,
+  } from "./FootageContextMenu.svelte";
+  import FootageShortcuts from "./FootageShortcuts.svelte";
   import { footageFileUrl } from "./api";
   import {
     clipOf,
@@ -37,10 +53,28 @@
     removeTitle,
     splitAt,
     trimSegment,
+    trimToPlayhead,
+    duplicateSegments,
+    insertSegmentsAt,
+    toggleSegmentsMuted,
+    toggleMarker,
+    MARKER_REACH,
+    addCutaway,
+    addTitle,
+    appendClip,
+    overlayTime,
+    OVERLAY_LAYERS,
+    overlayLayerCount,
+    setCutawayLayer,
     updateTitle,
     withTranscriptCaptions,
     MIN_SEGMENT,
+    FOOTAGE_TRANSITIONS,
+    keyTimes,
+    moveKeyframes,
+    updateSegment,
     type FootageEdit,
+    type FootageTransition,
   } from "./edit";
 
   /** The edit on screen. */
@@ -59,6 +93,12 @@
   export let onRedo: () => void;
   /** Space plays and pauses from anywhere in the editor. */
   export let onTogglePlay: () => void = () => undefined;
+  /** Replaces the whole selection (Ctrl+A). */
+  export let onSelectMany: (ids: string[]) => void = () => undefined;
+  /** Markers are kept per project, in this browser. */
+  export let projectId = "";
+  /** Says what a command did when nothing on screen shows it (a copy). */
+  export let onNotice: (message: string) => void = () => undefined;
 
   let scroller: HTMLDivElement;
   let width = 800;
@@ -71,6 +111,30 @@
   $: placed = placeSegments(edit);
   $: cues = placeCues(edit);
   $: cutaways = placeCutaways(edit);
+  $: layerCount = overlayLayerCount(edit);
+  $: draggingOverlay = drag?.kind === "cut-move";
+  /** Overlay tracks drawn, top first; while one is dragged, an empty one above to make a new track. */
+  $: tracks = Array.from(
+    {
+      length: draggingOverlay
+        ? Math.min(OVERLAY_LAYERS, layerCount + 1)
+        : layerCount,
+    },
+    (_, index) =>
+      (draggingOverlay
+        ? Math.min(OVERLAY_LAYERS, layerCount + 1)
+        : layerCount) -
+      1 -
+      index,
+  );
+  /** The track an overlay shows on: where a drag would drop it, or its own. */
+  function trackOf(id: string, current: Drag | null): number {
+    const own = edit.cutaways?.find((item) => item.id === id)?.layer ?? 0;
+    if (!current || current.kind !== "cut-move" || current.id !== id)
+      return own;
+    const shift = Math.round(-current.dy / Math.max(12, current.rowHeight));
+    return Math.max(0, Math.min(OVERLAY_LAYERS - 1, layerCount, own + shift));
+  }
   $: selectedCutaways = (edit.cutaways ?? []).filter((cut) =>
     selectedIds.includes(cut.id),
   );
@@ -139,15 +203,110 @@
         dx: number;
       }
     | {
-        kind: "cut-move" | "cut-start" | "cut-length";
+        kind: "cut-start" | "cut-length";
         id: string;
         x0: number;
         dx: number;
       }
+    | {
+        /** Dragged up or down, an overlay changes track. */
+        kind: "cut-move";
+        id: string;
+        x0: number;
+        dx: number;
+        y0: number;
+        dy: number;
+        rowHeight: number;
+      }
     | { kind: "seek"; x0: number; dx: number; lane: boolean };
   let drag: Drag | null = null;
 
-  function timeFromPointer(event: PointerEvent): number {
+  /**
+   * Where the "Edit with AI" bubble floats: just above the first selected item,
+   * kept inside the timeline's visible width. Fixed to the window, so the rows
+   * above never clip it.
+   */
+  let askAt: { left: number; top: number } | null = null;
+  function placeAsk(): void {
+    if (!scroller || selectedIds.length === 0 || drag || keyDrag) {
+      if (askAt) askAt = null;
+      return;
+    }
+    const target = scroller.querySelector<HTMLElement>(".fx-selected");
+    if (!target) {
+      if (askAt) askAt = null;
+      return;
+    }
+    const item = target.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    if (item.right < view.left + LABEL || item.left > view.right) {
+      if (askAt) askAt = null;
+      return;
+    }
+    const left = Math.round(
+      Math.max(view.left + LABEL + 4, Math.min(view.right - 40, item.left)),
+    );
+    const top = Math.round(item.top - 6);
+    if (!askAt || askAt.left !== left || askAt.top !== top)
+      askAt = { left, top };
+  }
+  afterUpdate(placeAsk);
+
+  /** A keyframe diamond being slid along its clip; a short press just seeks to it. */
+  let keyDrag: {
+    id: string;
+    from: number;
+    x0: number;
+    dx: number;
+    start: number;
+    clipIn: number;
+  } | null = null;
+  function keyGrab(
+    event: PointerEvent,
+    id: string,
+    from: number,
+    start: number,
+    clipIn: number,
+  ): void {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    keyDrag = { id, from, x0: event.clientX, dx: 0, start, clipIn };
+  }
+  function keyMove(event: PointerEvent): void {
+    if (!keyDrag) return;
+    keyDrag = { ...keyDrag, dx: event.clientX - keyDrag.x0 };
+  }
+  function keyDrop(): void {
+    const done = keyDrag;
+    keyDrag = null;
+    if (!done) return;
+    if (Math.abs(done.dx) < 3) {
+      onSeek(done.start + done.from - done.clipIn + 0.0005);
+      return;
+    }
+    const next = moveKeyframes(
+      edit,
+      done.id,
+      done.from,
+      done.from + done.dx / pps,
+    );
+    if (next === edit) return;
+    // Seek first: the preview rebuilds on the change and keeps the playhead it finds.
+    const moved = next.segments.find((item) => item.id === done.id);
+    const aim = done.from + done.dx / pps;
+    const landed = moved
+      ? keyTimes(moved).reduce(
+          (best, t) => (Math.abs(t - aim) < Math.abs(best - aim) ? t : best),
+          done.from,
+        )
+      : done.from;
+    onSeek(done.start + landed - done.clipIn + 0.0005);
+    onChange(next, "Move keyframe");
+  }
+
+  function timeFromPointer(event: MouseEvent): number {
     const rect = scroller.getBoundingClientRect();
     const x = event.clientX - rect.left + scroller.scrollLeft - LABEL;
     return Math.max(0, Math.min(total, x / pps));
@@ -253,6 +412,7 @@
     drag = {
       ...drag,
       dx: snapped(drag, event.clientX - drag.x0, event.altKey),
+      ...(drag.kind === "cut-move" ? { dy: event.clientY - drag.y0 } : {}),
     };
   }
 
@@ -307,6 +467,22 @@
       return;
     }
     const seconds = finished.dx / pps;
+    const newLayer =
+      finished.kind === "cut-move" ? trackOf(finished.id, finished) : null;
+    const oldLayer =
+      edit.cutaways?.find((item) => item.id === finished.id)?.layer ?? 0;
+    if (
+      newLayer !== null &&
+      newLayer !== oldLayer &&
+      Math.abs(finished.dx) < 4
+    ) {
+      onChange(
+        setCutawayLayer(edit, finished.id, newLayer),
+        `Overlay to track ${newLayer + 1}`,
+      );
+      onSelect(finished.id, false);
+      return;
+    }
     if (Math.abs(finished.dx) < 4) {
       // A click: select it and go to it.
       const additive = event.ctrlKey || event.metaKey || event.shiftKey;
@@ -370,12 +546,14 @@
           (item) => item.cutaway.id === finished.id,
         );
         if (cutaway) {
-          const next = moveCutaway(
+          let next = moveCutaway(
             edit,
             finished.id,
             Math.max(0, cutaway.start + seconds),
           );
-          if (next !== edit) onChange(next, "Move B-roll");
+          if (newLayer !== null)
+            next = setCutawayLayer(next, finished.id, newLayer);
+          if (next !== edit) onChange(next, "Move overlay");
         }
         break;
       }
@@ -610,16 +788,393 @@
     if (saved > 0.05) onChange(next, `Remove silences (−${saved.toFixed(1)}s)`);
   }
 
+  /** Q and W: trim the clip under the playhead up to it. */
+  function trimTo(side: "start" | "end"): void {
+    const next = trimToPlayhead(edit, time, side);
+    if (next === edit) return;
+    onChange(
+      next,
+      side === "start" ? "Trim start to playhead" : "Trim end to playhead",
+    );
+    // The playhead stays on the same frame of picture: after Q it is now the clip's start.
+    if (side === "start") {
+      const at = placed.find((item) => time > item.start && time < item.end);
+      if (at) onSeek(at.start + 0.001);
+    }
+  }
+
+  /** The selected clips, or the one under the playhead when none is selected. */
+  function targetSegments(): FootageSegment[] {
+    if (selectedSegments.length > 0) return selectedSegments;
+    const under = placed.find((item) => time >= item.start && time < item.end);
+    return under ? [under.segment] : [];
+  }
+
+  function duplicate(): void {
+    const ids = targetSegments().map((segment) => segment.id);
+    const next = duplicateSegments(edit, ids);
+    if (next !== edit)
+      onChange(
+        next,
+        ids.length > 1 ? `Duplicate ${ids.length} clips` : "Duplicate clip",
+      );
+  }
+
+  function copy(): boolean {
+    const chosen = targetSegments();
+    if (chosen.length === 0) return false;
+    clipboard = chosen.map((segment) => structuredClone(segment));
+    onNotice(
+      chosen.length > 1 ? `Copied ${chosen.length} clips` : "Copied the clip",
+    );
+    return true;
+  }
+
+  function cutSelection(): void {
+    if (selectedSegments.length === 0) return;
+    copy();
+    remove();
+  }
+
+  function paste(): void {
+    if (clipboard.length === 0) return;
+    const next = insertSegmentsAt(edit, clipboard, time);
+    if (next !== edit)
+      onChange(
+        next,
+        clipboard.length > 1 ? `Paste ${clipboard.length} clips` : "Paste clip",
+      );
+    else onNotice("Those clips are no longer in this video.");
+  }
+
+  function toggleMute(): void {
+    const ids = targetSegments().map((segment) => segment.id);
+    const next = toggleSegmentsMuted(edit, ids);
+    if (next === edit) return;
+    const muted =
+      next.segments.find((segment) => segment.id === ids[0])?.volume === 0;
+    onChange(next, muted ? "Mute clip" : "Unmute clip");
+  }
+
+  function selectAll(): void {
+    onSelectMany(edit.segments.map((segment) => segment.id));
+  }
+
+  // ---- markers: the editor's own notes on the ruler -------------------------------------
+
+  let markers: number[] = [];
+  $: markerKey = `motify.markers.${projectId || "draft"}`;
+  $: markers = readMarkers(markerKey);
+  function readMarkers(key: string): number[] {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
+      return Array.isArray(saved)
+        ? saved.filter((value): value is number => typeof value === "number")
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  function marker(at = time): void {
+    markers = toggleMarker(markers, at);
+    try {
+      if (markers.length > 0)
+        localStorage.setItem(markerKey, JSON.stringify(markers));
+      else localStorage.removeItem(markerKey);
+    } catch {
+      // Private mode: markers last for the session.
+    }
+  }
+  $: markerHere = markers.some((m) => Math.abs(m - time) <= MARKER_REACH);
+
+  // ---- the timeline's height: drag its top edge -----------------------------------------
+
+  const HEIGHT_KEY = "motify.timelineHeight";
+  const HEIGHT_MIN = 180;
+  let height: number | null = null;
+  onMount(() => {
+    const saved = Number(localStorage.getItem(HEIGHT_KEY));
+    if (saved >= HEIGHT_MIN) height = saved;
+  });
+  let resizing: { y0: number; h0: number } | null = null;
+  let section: HTMLElement;
+  function startResize(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    resizing = {
+      y0: event.clientY,
+      h0: section.getBoundingClientRect().height,
+    };
+  }
+  function moveResize(event: PointerEvent): void {
+    if (!resizing) return;
+    const max = Math.max(HEIGHT_MIN, window.innerHeight * 0.6);
+    height = Math.round(
+      Math.min(
+        max,
+        Math.max(HEIGHT_MIN, resizing.h0 + resizing.y0 - event.clientY),
+      ),
+    );
+  }
+  function endResize(): void {
+    if (!resizing) return;
+    resizing = null;
+    if (height) localStorage.setItem(HEIGHT_KEY, String(height));
+  }
+  function resizeKey(event: KeyboardEvent): void {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const now = height ?? section.getBoundingClientRect().height;
+    height = Math.max(HEIGHT_MIN, now + (event.key === "ArrowUp" ? 24 : -24));
+    localStorage.setItem(HEIGHT_KEY, String(height));
+  }
+
+  // ---- right-click menu and the shortcuts sheet -----------------------------------------
+
+  let menuAt: { x: number; y: number } | null = null;
+  let menuItems: MenuEntry[] = [];
+  let shortcutsOpen = false;
+
+  function segmentMenu(event: MouseEvent, id: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!selectedIds.includes(id)) onSelect(id, false);
+    const at = timeFromPointer(event);
+    const count = selectedIds.includes(id)
+      ? Math.max(1, selectedSegments.length)
+      : 1;
+    const many = count > 1 ? ` ${count} clips` : "";
+    const segment = edit.segments.find((item) => item.id === id);
+    const muted = segment?.volume === 0;
+    menuItems = [
+      {
+        label: "Split here",
+        keys: "S",
+        run: () => {
+          onSeek(at);
+          const next = splitAt(edit, at);
+          if (next !== edit) onChange(next, "Split");
+        },
+      },
+      {
+        label: "Trim start to here",
+        keys: "Q",
+        run: () => {
+          const next = trimToPlayhead(edit, at, "start");
+          if (next !== edit) onChange(next, "Trim start to playhead");
+        },
+      },
+      {
+        label: "Trim end to here",
+        keys: "W",
+        run: () => {
+          const next = trimToPlayhead(edit, at, "end");
+          if (next !== edit) onChange(next, "Trim end to playhead");
+        },
+      },
+      "separator",
+      { label: `Duplicate${many}`, keys: "Ctrl+D", run: duplicate },
+      { label: `Copy${many}`, keys: "Ctrl+C", run: () => void copy() },
+      { label: `Cut${many}`, keys: "Ctrl+X", run: cutSelection },
+      {
+        label: "Paste here",
+        keys: "Ctrl+V",
+        disabled: clipboard.length === 0,
+        run: () => {
+          onSeek(at);
+          const next = insertSegmentsAt(edit, clipboard, at);
+          if (next !== edit) onChange(next, "Paste clip");
+        },
+      },
+      "separator",
+      { label: muted ? "Unmute" : "Mute", keys: "Shift+M", run: toggleMute },
+      { label: "Add text here", keys: "T", run: () => addText(at) },
+      { label: "Add marker here", keys: "M", run: () => marker(at) },
+      "separator",
+      { label: `Delete${many}`, keys: "Del", danger: true, run: remove },
+    ];
+    menuAt = { x: event.clientX, y: event.clientY };
+  }
+
+  const TRANSITION_NAMES: Record<FootageTransition, string> = {
+    cut: "Cut (none)",
+    blur: "Blur",
+    zoom: "Zoom",
+    whip: "Whip",
+    flash: "Flash",
+    slide: "Slide",
+    swipe: "Swipe",
+  };
+
+  /** The transition into a clip, picked at its cut. */
+  function setTransition(id: string, kind: FootageTransition): void {
+    const segment = edit.segments.find((item) => item.id === id);
+    if (!segment || segment.transition === kind) return;
+    onChange(
+      updateSegment(edit, id, { transition: kind }),
+      `Transition: ${TRANSITION_NAMES[kind]}`,
+    );
+  }
+
+  function joinMenu(event: MouseEvent, id: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const segment = edit.segments.find((item) => item.id === id);
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    menuItems = FOOTAGE_TRANSITIONS.map((kind) => ({
+      label: TRANSITION_NAMES[kind],
+      checked: segment?.transition === kind,
+      run: () => setTransition(id, kind),
+    }));
+    menuAt = { x: rect.left, y: rect.bottom + 4 };
+  }
+
+  const TRANSITION_TYPE = "application/x-motify-transition";
+  let dropAt: string | null = null;
+  function joinDragOver(event: DragEvent, id: string): void {
+    if (!event.dataTransfer?.types.includes(TRANSITION_TYPE)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    dropAt = id;
+  }
+  function joinDrop(event: DragEvent, id: string): void {
+    const kind = event.dataTransfer?.getData(
+      TRANSITION_TYPE,
+    ) as FootageTransition;
+    dropAt = null;
+    if (!FOOTAGE_TRANSITIONS.includes(kind)) return;
+    event.preventDefault();
+    setTransition(id, kind);
+    onSelect(id, false);
+  }
+
+  // ---- clips dragged in from the bin --------------------------------------------------------
+
+  const CLIP_TYPE = "application/x-motify-clip";
+  /** Where a dragged clip would land: the video track's cut, or an overlay track's time. */
+  let clipDrop: { track: "video" | number; at: number } | null = null;
+
+  /** The cut nearest the pointer, where a clip dropped on the video track goes in. */
+  function insertionAt(at: number): { index: number; time: number } {
+    let index = 0;
+    for (const item of placed)
+      if ((item.start + item.end) / 2 < at) index = item.index + 1;
+    const time = index === 0 ? 0 : (placed[index - 1]?.end ?? total);
+    return { index, time };
+  }
+
+  function clipDragOver(event: DragEvent, track: "video" | number): void {
+    if (!event.dataTransfer?.types.includes(CLIP_TYPE)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    const at = timeFromPointer(event);
+    clipDrop = { track, at: track === "video" ? insertionAt(at).time : at };
+  }
+
+  function clipDropped(event: DragEvent, track: "video" | number): void {
+    const assetId = event.dataTransfer?.getData(CLIP_TYPE);
+    clipDrop = null;
+    if (!assetId) return;
+    event.preventDefault();
+    const at = timeFromPointer(event);
+    if (track === "video") {
+      const { index, time } = insertionAt(at);
+      const next = appendClip(edit, assetId, index - 1);
+      if (next === edit) return;
+      onChange(next, "Add clip");
+      onSeek(time + 0.001);
+      return;
+    }
+    const clip = clipOf(edit, assetId);
+    const when = overlayTime(edit, at);
+    if (!clip || when === null) {
+      onNotice(
+        "Overlays sit over a video clip: drop it where the video plays.",
+      );
+      return;
+    }
+    let next = addCutaway(edit, when, assetId, 0, Math.min(3, clip.duration));
+    if (next === edit) {
+      onNotice(
+        "That's the clip already playing there: pick another one for the overlay.",
+      );
+      return;
+    }
+    const added = next.cutaways![next.cutaways!.length - 1]!;
+    next = setCutawayLayer(next, added.id, track);
+    onChange(next, "Add overlay");
+    onSelect(added.id, false);
+    onSeek(when + 0.001);
+  }
+
+  function laneMenu(event: MouseEvent): void {
+    event.preventDefault();
+    const at = timeFromPointer(event);
+    menuItems = [
+      {
+        label: "Paste here",
+        keys: "Ctrl+V",
+        disabled: clipboard.length === 0,
+        run: () => {
+          onSeek(at);
+          const next = insertSegmentsAt(edit, clipboard, at);
+          if (next !== edit) onChange(next, "Paste clip");
+        },
+      },
+      {
+        label: "Split here",
+        keys: "S",
+        disabled: edit.segments.length === 0,
+        run: () => {
+          onSeek(at);
+          const next = splitAt(edit, at);
+          if (next !== edit) onChange(next, "Split");
+        },
+      },
+      { label: "Add marker here", keys: "M", run: () => marker(at) },
+      "separator",
+      {
+        label: "Select all clips",
+        keys: "Ctrl+A",
+        disabled: edit.segments.length === 0,
+        run: selectAll,
+      },
+      {
+        label: "Keyboard shortcuts",
+        keys: "?",
+        run: () => (shortcutsOpen = true),
+      },
+    ];
+    menuAt = { x: event.clientX, y: event.clientY };
+  }
+
   /** Frame-sized step for the arrow keys: one frame, or a second with Shift. */
   const FRAME = 1 / 30;
 
   // The editor's shortcuts work wherever focus is, except while typing or in a dialog.
+  /** Adds a headline at `at` (the playhead by default) and selects it, so its text is ready to edit. */
+  function addText(at = time): void {
+    if (edit.segments.length === 0) {
+      onNotice("Add a clip to the timeline first, then put text over it.");
+      return;
+    }
+    const next = addTitle(edit, at, "headline");
+    const added = next.titles[next.titles.length - 1]!;
+    // A moment in, past its entrance, so the new words show in the preview.
+    onSeek(added.start + Math.min(0.6, added.duration / 2));
+    onChange(next, "Add text");
+    onSelect(added.id, false);
+  }
+
   function keydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.("input, textarea, select, [contenteditable]")) return;
     if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
     const key = event.key.toLowerCase();
+    const mod = event.ctrlKey || event.metaKey;
     const total = editDuration(edit);
     if (key === " " && !event.ctrlKey && !event.metaKey) {
       // A focused button would also "click" on Space; the shortcut wins.
@@ -641,9 +1196,11 @@
       !event.metaKey &&
       !target?.closest?.(".me-stage")
     ) {
-      // Jump between cuts, as in pro editors.
+      // Jump between cuts and markers, as in pro editors.
       event.preventDefault();
-      const cuts = placed.map((item) => item.start);
+      const cuts = [...placed.map((item) => item.start), ...markers].sort(
+        (a, b) => a - b,
+      );
       if (key === "arrowup") {
         const earlier = cuts.filter((cut) => cut < time - 0.05);
         onSeek(earlier.length > 0 ? earlier[earlier.length - 1]! : 0);
@@ -683,19 +1240,86 @@
     } else if (key === "delete" || key === "backspace") {
       event.preventDefault();
       remove();
+    } else if (
+      mod &&
+      (key === "d" || key === "c" || key === "x" || key === "v" || key === "a")
+    ) {
+      // Ctrl+C with text selected on the page copies the text, not clips.
+      if (key === "c" && String(window.getSelection() ?? "").length > 0) return;
+      event.preventDefault();
+      if (key === "d") duplicate();
+      else if (key === "c") copy();
+      else if (key === "x") cutSelection();
+      else if (key === "v") paste();
+      else selectAll();
+    } else if (mod) {
+      return;
+    } else if (key === "q") {
+      event.preventDefault();
+      trimTo("start");
+    } else if (key === "w") {
+      event.preventDefault();
+      trimTo("end");
+    } else if (key === "m") {
+      event.preventDefault();
+      if (event.shiftKey) toggleMute();
+      else marker();
+    } else if (key === "t" && !mod) {
+      event.preventDefault();
+      addText();
+    } else if (key === "k") {
+      event.preventDefault();
+      onTogglePlay();
+    } else if (key === "j" || key === "l") {
+      event.preventDefault();
+      onSeek(Math.min(total, Math.max(0, time + (key === "j" ? -1 : 1))));
+    } else if (key === "," || key === ".") {
+      event.preventDefault();
+      onSeek(
+        Math.min(total, Math.max(0, time + (key === "," ? -FRAME : FRAME))),
+      );
+    } else if (
+      event.key === "?" ||
+      (event.code === "Slash" && event.shiftKey)
+    ) {
+      event.preventDefault();
+      shortcutsOpen = true;
+    } else if (key === "escape" && selectedIds.length > 0) {
+      onSelect("", false);
     }
   }
 </script>
 
-<svelte:window on:keydown={keydown} />
+<svelte:window on:keydown={keydown} on:resize={placeAsk} />
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section
   class="fx-timeline"
+  class:fx-timeline--resizing={resizing}
   aria-label="Footage timeline"
   tabindex="0"
+  bind:this={section}
   bind:clientWidth={width}
+  style:height={height ? `${height}px` : null}
 >
+  <div
+    class="fx-timeline__resize"
+    role="separator"
+    aria-orientation="horizontal"
+    aria-label="Resize the timeline"
+    aria-valuenow={height ?? undefined}
+    tabindex="0"
+    title="Drag to resize the timeline"
+    on:pointerdown={startResize}
+    on:pointermove={moveResize}
+    on:pointerup={endResize}
+    on:pointercancel={endResize}
+    on:dblclick={() => {
+      height = null;
+      localStorage.removeItem(HEIGHT_KEY);
+    }}
+    on:keydown={resizeKey}
+  ></div>
   <div class="fx-timeline__bar">
     <div class="fx-timeline__tools">
       <button
@@ -725,6 +1349,38 @@
       <button
         type="button"
         class="fx-tool fx-tool--label"
+        on:click={() => addText()}
+        title="Add text at the playhead (T)"
+        ><Type size={15} /><span>Text</span></button
+      >
+      <button
+        type="button"
+        class="fx-tool"
+        on:click={() => trimTo("start")}
+        disabled={edit.segments.length === 0}
+        title="Trim the clip's start to the playhead (Q)"
+        aria-label="Trim start to playhead"
+        ><ArrowLeftToLine size={15} /></button
+      >
+      <button
+        type="button"
+        class="fx-tool"
+        on:click={() => trimTo("end")}
+        disabled={edit.segments.length === 0}
+        title="Trim the clip's end to the playhead (W)"
+        aria-label="Trim end to playhead"><ArrowRightToLine size={15} /></button
+      >
+      <button
+        type="button"
+        class="fx-tool"
+        on:click={duplicate}
+        disabled={edit.segments.length === 0}
+        title="Duplicate the clip (Ctrl+D)"
+        aria-label="Duplicate clip"><CopyPlus size={15} /></button
+      >
+      <button
+        type="button"
+        class="fx-tool fx-tool--label"
         on:click={remove}
         disabled={selectedSegments.length === 0 &&
           selectedTitles.length === 0 &&
@@ -732,6 +1388,7 @@
         title="Delete what is selected (Del)"
         ><Trash2 size={15} /><span>Delete</span></button
       >
+      <span class="fx-sep"></span>
       <button
         type="button"
         class="fx-tool fx-tool--label"
@@ -763,6 +1420,23 @@
       {/if}
     </div>
     <div class="fx-timeline__tools">
+      <button
+        type="button"
+        class="fx-tool"
+        class:fx-tool--on={markerHere}
+        on:click={() => marker()}
+        title={markerHere ? "Remove the marker (M)" : "Add a marker (M)"}
+        aria-label={markerHere ? "Remove marker" : "Add marker"}
+        aria-pressed={markerHere}><Bookmark size={15} /></button
+      >
+      <button
+        type="button"
+        class="fx-tool"
+        on:click={() => (shortcutsOpen = true)}
+        title="Keyboard shortcuts (?)"
+        aria-label="Keyboard shortcuts"><Keyboard size={15} /></button
+      >
+      <span class="fx-sep"></span>
       <span class="fx-time">{format(time)} / {format(total)}</span>
       <button
         type="button"
@@ -809,6 +1483,7 @@
     on:pointerup={end}
     on:pointercancel={end}
     on:wheel|nonpassive={wheel}
+    on:scroll={placeAsk}
   >
     <div
       class="fx-timeline__content"
@@ -823,13 +1498,40 @@
               >{format(tick).replace(/\.0$/, "")}</span
             >
           {/each}
+          {#each markers as mark (mark)}
+            <button
+              type="button"
+              class="fx-marker"
+              style:left={`${mark * pps}px`}
+              title={`Marker at ${format(mark)} · click to go, right-click to remove`}
+              aria-label={`Marker at ${format(mark)}`}
+              on:pointerdown|stopPropagation={() => undefined}
+              on:click={() => onSeek(mark)}
+              on:contextmenu|preventDefault|stopPropagation={() => marker(mark)}
+            ></button>
+          {/each}
         </div>
       </div>
 
       <div class="fx-row">
         <div class="fx-label"><Type size={13} /> Titles</div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="fx-lane fx-lane--thin" on:pointerdown={startSeek}>
+        <div
+          class="fx-lane fx-lane--thin"
+          on:pointerdown={startSeek}
+          on:contextmenu={laneMenu}
+        >
+          {#if edit.titles.length === 0 && edit.segments.length > 0}
+            <button
+              type="button"
+              class="fx-lane-action"
+              title="Add text at the playhead (T)"
+              on:pointerdown|stopPropagation={() => undefined}
+              on:click={() => addText()}
+              ><Plus size={12} /> Add text
+              <kbd class="fx-lane-action__key">T</kbd></button
+            >
+          {/if}
           {#each edit.titles as title (title.id)}
             {@const box = titleBox(title, drag)}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -870,7 +1572,11 @@
       <div class="fx-row">
         <div class="fx-label"><Captions size={13} /> Captions</div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="fx-lane fx-lane--thin" on:pointerdown={startSeek}>
+        <div
+          class="fx-lane fx-lane--thin"
+          on:pointerdown={startSeek}
+          on:contextmenu={laneMenu}
+        >
           {#each cues as cue, index (`${cue.cue.id}-${index}`)}
             <button
               type="button"
@@ -906,74 +1612,121 @@
         </div>
       </div>
 
-      <div class="fx-row fx-row--broll">
-        <div class="fx-label"><Layers size={13} /> Overlay</div>
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="fx-lane fx-lane--thin" on:pointerdown={startSeek}>
-          {#each cutaways as item, index (`${item.cutaway.id}-${index}`)}
-            {@const box = cutawayBox(item, drag)}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-              class="fx-chip fx-chip--broll"
-              class:fx-chip--card={item.cutaway.kind === "card"}
-              class:fx-chip--picture={item.cutaway.kind === "image"}
-              class:fx-selected={selectedIds.includes(item.cutaway.id)}
-              style:left={`${box.left}px`}
-              style:width={`${box.width}px`}
-              title={`${cutawayName(item)}: covers the picture; the talk underneath keeps playing`}
-              on:pointerdown={(event) =>
-                start(event, {
-                  kind: "cut-move",
-                  id: item.cutaway.id,
-                  x0: event.clientX,
-                  dx: 0,
-                })}
-            >
-              <span
-                class="fx-handle fx-handle--in"
-                role="slider"
-                aria-label="Overlay start"
-                aria-valuenow={item.start}
-                tabindex="-1"
-                on:pointerdown={(event) =>
-                  start(event, {
-                    kind: "cut-start",
-                    id: item.cutaway.id,
-                    x0: event.clientX,
-                    dx: 0,
-                  })}
-              ></span>
-              {#if !item.cutaway.kind || item.cutaway.kind === "clip"}
-                <span class="fx-strip" aria-hidden="true">
-                  {#each filmstrip(item.cutaway.assetId, item.trim, box.width, 22) as frame (frame.x)}
-                    <i style={`left:${frame.x}px;${frame.style}`}></i>
-                  {/each}
-                </span>
+      {#each tracks as track (track)}
+        <div
+          class="fx-row fx-row--broll"
+          class:fx-row--new={track >= layerCount}
+        >
+          <div
+            class="fx-label"
+            title={track >= layerCount
+              ? "Drop here for a new track on top"
+              : `Overlay track ${track + 1}: drawn over ${track === 0 ? "the main video" : "the tracks below"}`}
+          >
+            <Layers size={13} />
+            {tracks.length > 1 || track > 0
+              ? `Overlay ${track + 1}`
+              : "Overlay"}
+          </div>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="fx-lane fx-lane--thin"
+            class:fx-lane--drop={clipDrop?.track === track}
+            on:pointerdown={startSeek}
+            on:contextmenu={laneMenu}
+            on:dragover={(event) => clipDragOver(event, track)}
+            on:dragleave={() => (clipDrop = null)}
+            on:drop={(event) => clipDropped(event, track)}
+          >
+            {#if clipDrop?.track === track}<i
+                class="fx-dropline"
+                style:left={`${clipDrop.at * pps}px`}
+              ></i>{/if}
+            {#each cutaways as item, index (`${item.cutaway.id}-${index}`)}
+              {#if trackOf(item.cutaway.id, drag) === track}
+                {@const box = cutawayBox(item, drag)}
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div
+                  class="fx-chip fx-chip--broll"
+                  class:fx-chip--card={item.cutaway.kind === "card"}
+                  class:fx-chip--picture={item.cutaway.kind === "image"}
+                  class:fx-selected={selectedIds.includes(item.cutaway.id)}
+                  style:left={`${box.left}px`}
+                  style:width={`${box.width}px`}
+                  title={`${cutawayName(item)}: covers the picture; the talk underneath keeps playing`}
+                  on:pointerdown={(event) =>
+                    start(event, {
+                      kind: "cut-move",
+                      id: item.cutaway.id,
+                      x0: event.clientX,
+                      dx: 0,
+                      y0: event.clientY,
+                      dy: 0,
+                      rowHeight:
+                        (
+                          event.currentTarget as HTMLElement
+                        ).closest<HTMLElement>(".fx-row")?.offsetHeight ?? 34,
+                    })}
+                >
+                  <span
+                    class="fx-handle fx-handle--in"
+                    role="slider"
+                    aria-label="Overlay start"
+                    aria-valuenow={item.start}
+                    tabindex="-1"
+                    on:pointerdown={(event) =>
+                      start(event, {
+                        kind: "cut-start",
+                        id: item.cutaway.id,
+                        x0: event.clientX,
+                        dx: 0,
+                      })}
+                  ></span>
+                  {#if !item.cutaway.kind || item.cutaway.kind === "clip"}
+                    <span class="fx-strip" aria-hidden="true">
+                      {#each filmstrip(item.cutaway.assetId, item.trim, box.width, 22) as frame (frame.x)}
+                        <i style={`left:${frame.x}px;${frame.style}`}></i>
+                      {/each}
+                    </span>
+                  {/if}
+                  <span class="fx-chip__text">{cutawayName(item)}</span>
+                  <span
+                    class="fx-handle fx-handle--out"
+                    role="slider"
+                    aria-label="Overlay length"
+                    aria-valuenow={item.end - item.start}
+                    tabindex="-1"
+                    on:pointerdown={(event) =>
+                      start(event, {
+                        kind: "cut-length",
+                        id: item.cutaway.id,
+                        x0: event.clientX,
+                        dx: 0,
+                      })}
+                  ></span>
+                </div>
               {/if}
-              <span class="fx-chip__text">{cutawayName(item)}</span>
-              <span
-                class="fx-handle fx-handle--out"
-                role="slider"
-                aria-label="Overlay length"
-                aria-valuenow={item.end - item.start}
-                tabindex="-1"
-                on:pointerdown={(event) =>
-                  start(event, {
-                    kind: "cut-length",
-                    id: item.cutaway.id,
-                    x0: event.clientX,
-                    dx: 0,
-                  })}
-              ></span>
-            </div>
-          {/each}
+            {/each}
+          </div>
         </div>
-      </div>
+      {/each}
 
       <div class="fx-row fx-row--video">
         <div class="fx-label"><Film size={13} /> Video</div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="fx-lane" on:pointerdown={startSeek}>
+        <div
+          class="fx-lane"
+          class:fx-lane--drop={clipDrop?.track === "video"}
+          on:pointerdown={startSeek}
+          on:contextmenu={laneMenu}
+          on:dragover={(event) => clipDragOver(event, "video")}
+          on:dragleave={() => (clipDrop = null)}
+          on:drop={(event) => clipDropped(event, "video")}
+        >
+          {#if clipDrop?.track === "video"}<i
+              class="fx-dropline"
+              style:left={`${clipDrop.at * pps}px`}
+            ></i>{/if}
           {#each placed as item (item.segment.id)}
             {@const box = segmentBox(item, drag)}
             {@const clip = clipOf(edit, item.segment.assetId)}
@@ -981,6 +1734,7 @@
             <div
               class="fx-seg"
               class:fx-seg--card={Boolean(item.segment.card)}
+              class:fx-seg--muted={item.segment.volume === 0}
               class:fx-selected={selectedIds.includes(item.segment.id)}
               class:fx-dragging={drag &&
                 "id" in drag &&
@@ -995,6 +1749,7 @@
                   x0: event.clientX,
                   dx: 0,
                 })}
+              on:contextmenu={(event) => segmentMenu(event, item.segment.id)}
             >
               {#if !item.segment.card}
                 {@const from =
@@ -1029,6 +1784,10 @@
                     item.segment.card.big ||
                     "Card"}{:else}{clip?.name ?? "Clip"}{/if}
               </span>
+              {#if item.segment.volume === 0 && !item.segment.card}<span
+                  class="fx-seg__muted"
+                  title="Muted (Shift+M)"><VolumeX size={11} /></span
+                >{/if}
               {#if item.segment.audioLead > 0}<span
                   class="fx-jl fx-jl--j"
                   title="J-cut: sound starts early">J</span
@@ -1037,6 +1796,33 @@
                   class="fx-jl fx-jl--l"
                   title="L-cut: sound runs on">L</span
                 >{/if}
+              {#if selectedIds.includes(item.segment.id) && !drag}
+                {#each keyTimes(item.segment).filter((t) => t >= item.segment.in && t <= item.segment.out) as t (t)}
+                  {@const held =
+                    keyDrag?.id === item.segment.id &&
+                    Math.abs(keyDrag.from - t) < 1e-6}
+                  <button
+                    type="button"
+                    class="fx-seg__key"
+                    class:fx-seg__key--held={held}
+                    style:left={`${(t - item.segment.in) * pps + (held && keyDrag ? keyDrag.dx : 0)}px`}
+                    title={`Keyframe at ${(item.start + t - item.segment.in).toFixed(2)}s. Drag to move it`}
+                    aria-label="Keyframe: click to go to it, drag to move it"
+                    on:pointerdown={(event) =>
+                      keyGrab(
+                        event,
+                        item.segment.id,
+                        t,
+                        item.start,
+                        item.segment.in,
+                      )}
+                    on:pointermove={keyMove}
+                    on:pointerup={keyDrop}
+                    on:pointercancel={() => (keyDrag = null)}
+                    on:click|stopPropagation
+                  ></button>
+                {/each}
+              {/if}
               <span
                 class="fx-handle fx-handle--out"
                 role="slider"
@@ -1057,13 +1843,44 @@
               >Drop clips here, or add them from the panel on the left.</span
             >
           {/each}
+          {#if !drag}
+            {#each placed.filter((item) => item.index > 0) as item (item.segment.id)}
+              {@const box = segmentBox(item, null)}
+              <button
+                type="button"
+                class="fx-join"
+                class:fx-join--on={item.segment.transition !== "cut"}
+                class:fx-join--drop={dropAt === item.segment.id}
+                style:left={`${box.left}px`}
+                title={item.segment.transition === "cut"
+                  ? "Add a transition (or drop one here)"
+                  : `Transition: ${TRANSITION_NAMES[item.segment.transition]}`}
+                aria-label="Transition at this cut"
+                on:pointerdown|stopPropagation
+                on:click={(event) => joinMenu(event, item.segment.id)}
+                on:contextmenu={(event) => joinMenu(event, item.segment.id)}
+                on:dragenter={(event) => joinDragOver(event, item.segment.id)}
+                on:dragover={(event) => joinDragOver(event, item.segment.id)}
+                on:dragleave={() => (dropAt = null)}
+                on:drop={(event) => joinDrop(event, item.segment.id)}
+              >
+                {#if item.segment.transition === "cut"}<Plus
+                    size={10}
+                  />{:else}<span class="fx-join__mark"></span>{/if}
+              </button>
+            {/each}
+          {/if}
         </div>
       </div>
 
       <div class="fx-row">
         <div class="fx-label"><Music size={13} /> Music</div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="fx-lane fx-lane--thin" on:pointerdown={startSeek}>
+        <div
+          class="fx-lane fx-lane--thin"
+          on:pointerdown={startSeek}
+          on:contextmenu={laneMenu}
+        >
           {#if edit.music}
             <div
               class="fx-chip fx-chip--music"
@@ -1094,4 +1911,23 @@
       >
     </div>
   </div>
+  {#if askAt && $$slots.ask}
+    <div
+      class="fx-askdock"
+      style:left={`${askAt.left}px`}
+      style:top={`${askAt.top}px`}
+    >
+      <slot name="ask" />
+    </div>
+  {/if}
 </section>
+
+<FootageContextMenu
+  at={menuAt}
+  items={menuItems}
+  onClose={() => (menuAt = null)}
+/>
+<FootageShortcuts
+  open={shortcutsOpen}
+  onClose={() => (shortcutsOpen = false)}
+/>
