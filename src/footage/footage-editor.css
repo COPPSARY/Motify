@@ -1,8 +1,10 @@
-/* The footage editor's UI colour: the app's cobalt, never the video's own accent. */
+/* The footage editor's UI colour: neutral white on graphite, never the video's
+   own accent. --fx-ui-ink is text on it. */
 :root {
-  --fx-ui: #2752c9;
-  --fx-ui-strong: #1f45b0;
-  --fx-ui-text: #8fb0ff;
+  --fx-ui: #ededef;
+  --fx-ui-strong: #ffffff;
+  --fx-ui-text: #f4f4f5;
+  --fx-ui-ink: #0c0c0e;
 }
 
 /* The footage editor (/editor/:id): top bar, tools on the left, preview with its
@@ -188,7 +190,7 @@
 
 .fx-topbar__export {
   background: var(--fx-ui);
-  color: #fff;
+  color: var(--fx-ui-ink);
 }
 
 .fx-topbar__export:disabled {
@@ -252,7 +254,7 @@
 }
 
 .fx-rail button.fx-on {
-  background: rgba(39, 82, 201, 0.19);
+  background: rgba(255, 255, 255, 0.105);
   color: var(--fx-ui-text);
 }
 
@@ -317,7 +319,7 @@
 .fx-timecode {
   padding: 4px 10px;
   border-radius: 7px;
-  background: rgba(39, 82, 201, 0.13);
+  background: rgba(255, 255, 255, 0.072);
   color: var(--fx-ui-text);
   font-family: "Inter Variable", "Inter", system-ui, sans-serif;
   font-feature-settings:
@@ -534,9 +536,9 @@
   gap: 5px;
   max-width: 100%;
   padding: 3px 4px 3px 7px;
-  border: 1px solid rgba(39, 82, 201, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.396);
   border-radius: 7px;
-  background: rgba(39, 82, 201, 0.13);
+  background: rgba(255, 255, 255, 0.072);
   color: var(--fx-ui-text);
   font-size: 11.5px;
 }
@@ -573,7 +575,7 @@
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(39, 82, 201, 0.18);
+  background: rgba(255, 255, 255, 0.099);
   color: var(--fx-ui-text);
   font-size: 10px;
   font-weight: 700;
@@ -715,7 +717,7 @@
   gap: 8px;
   padding: 10px;
   border-radius: 10px;
-  background: rgba(39, 82, 201, 0.1);
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .fx-motion > span {
@@ -737,7 +739,7 @@
   background:
     radial-gradient(
       60% 50% at 50% 40%,
-      rgba(31, 69, 176, 0.12),
+      rgba(255, 255, 255, 0.06),
       transparent 70%
     ),
     var(--sl-bg, #0b0b0c);
@@ -884,4 +886,399 @@
   .code-editor-scope .me-workbench.fx-editor.fx-panel-hidden {
     grid-template-columns: 0 minmax(0, 1fr) 320px;
   }
+}
+
+/* ---- Cards: each area is a rounded surface floating on near-black, with an
+   even 8px gutter, so the editor reads as calm separate panes. Wide screens
+   only; narrow screens stack edge to edge. ---- */
+@media (min-width: 901px) {
+  .code-editor-scope .me-workbench.fx-editor {
+    --fx-card: #141416;
+    --fx-card-line: rgba(255, 255, 255, 0.065);
+    --fx-card-radius: 14px;
+    background: #060607;
+  }
+  .code-editor-scope .me-workbench.fx-editor > .fx-topbar {
+    border-bottom: 0;
+    background: transparent;
+  }
+
+  /* Left: the rail sits on the backdrop, the library is the card. */
+  .code-editor-scope .me-workbench.fx-editor > .me-left-panel {
+    padding: 0 0 8px;
+    border-right: 0;
+    background: transparent;
+  }
+  .code-editor-scope .fx-editor .fx-rail {
+    border-right: 0;
+    padding-top: 4px;
+  }
+  .code-editor-scope .fx-editor .fx-library {
+    border: 1px solid var(--fx-card-line);
+    border-radius: var(--fx-card-radius);
+    background: var(--fx-card);
+    overflow: hidden;
+  }
+
+  /* Middle: the preview and its transport are one card, the timeline another. */
+  .code-editor-scope .me-workbench.fx-editor > .me-center-column {
+    padding: 0 8px 8px;
+    background: transparent;
+  }
+  .code-editor-scope .fx-editor .me-preview-container {
+    border: 1px solid var(--fx-card-line);
+    border-bottom: 0;
+    border-radius: var(--fx-card-radius) var(--fx-card-radius) 0 0;
+    background: var(--fx-card);
+    overflow: hidden;
+  }
+  .code-editor-scope .fx-editor .me-preview-container .me-stage {
+    background: transparent;
+  }
+  .code-editor-scope .fx-editor .fx-transport {
+    border: 1px solid var(--fx-card-line);
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+    border-radius: 0 0 var(--fx-card-radius) var(--fx-card-radius);
+    background: var(--fx-card);
+  }
+  .code-editor-scope .fx-editor .fx-timeline {
+    margin-top: 8px;
+    border: 1px solid var(--fx-card-line);
+    border-radius: var(--fx-card-radius);
+    background: var(--fx-card);
+  }
+  .code-editor-scope .fx-editor .fx-timeline__scroll {
+    border-radius: 0 0 var(--fx-card-radius) var(--fx-card-radius);
+  }
+
+  /* Right: the chat is a card, its composer a softer box inside. */
+  .code-editor-scope .me-workbench.fx-editor > .fx-chat-column {
+    padding: 0 8px 8px 0;
+    border-left: 0;
+    background: transparent;
+  }
+  .code-editor-scope .fx-chat-column .fx-chat {
+    border: 1px solid var(--fx-card-line);
+    border-radius: var(--fx-card-radius);
+    background: var(--fx-card);
+    overflow: hidden;
+  }
+}
+
+/* The chat, any width: a quiet header, roomy messages, a rounded composer. */
+.code-editor-scope .fx-chat .ai-chat-header {
+  min-height: 52px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.code-editor-scope .fx-chat .ai-chat-header svg:not(.tiffy-mark) {
+  color: #a1a1aa;
+}
+.code-editor-scope .fx-chat .ai-chat-composer {
+  margin: 8px 10px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: #1b1b1e;
+  box-shadow: none;
+  transition: border-color 140ms ease;
+}
+.code-editor-scope .fx-chat .ai-chat-composer:focus-within {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.code-editor-scope .fx-chat .fx-suggestions button,
+.code-editor-scope .fx-chat .ai-quick-action {
+  border-radius: 8px;
+}
+.code-editor-scope .fx-chat .fx-suggestions {
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+.code-editor-scope .fx-chat .fx-suggestions button {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: #c4c4cc;
+}
+.code-editor-scope .fx-chat .fx-suggestions button:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fafafa;
+}
+/* Room for the two-line hint, and no scroll arrows until a long message needs them. */
+.code-editor-scope .fx-chat .ai-composer-input {
+  min-height: 46px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.code-editor-scope .fx-chat .ai-composer-input::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* ---- Wide screens: library | preview | properties-or-chat on top, the
+   timeline the full width underneath, as in a desktop editor. The center
+   column steps aside (display: contents) so its preview, transport and
+   timeline sit straight on the grid. ---- */
+@media (min-width: 901px) {
+  .code-editor-scope .me-workbench.fx-editor {
+    grid-template-rows: 56px minmax(0, 1fr) auto auto;
+  }
+  .code-editor-scope .me-workbench.fx-editor > .me-center-column {
+    display: contents;
+  }
+  .code-editor-scope .me-workbench.fx-editor > .me-left-panel,
+  .code-editor-scope .me-workbench.fx-editor > .fx-chat-column {
+    grid-row: 2 / 4;
+    padding-bottom: 0;
+  }
+  .code-editor-scope .fx-editor .me-preview-container {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+    margin: 0 8px;
+  }
+  .code-editor-scope .fx-editor .fx-transport {
+    grid-column: 2;
+    grid-row: 3;
+    margin: 0 8px;
+  }
+  .code-editor-scope .fx-editor .fx-timeline {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    min-width: 0;
+    min-height: 150px;
+    /* A saved tall timeline never squeezes the preview below a usable size:
+       the top bar, about 260px of picture and the transport always fit. */
+    max-height: max(150px, calc(100dvh - 56px - 330px));
+    margin: 8px;
+  }
+  /* Grid items size to their content unless told not to: without these, the
+     timeline's long strip widens the middle column past the window. */
+  .code-editor-scope .fx-editor .me-preview-container,
+  .code-editor-scope .fx-editor .fx-transport,
+  .code-editor-scope .me-workbench.fx-editor > .me-left-panel,
+  .code-editor-scope .me-workbench.fx-editor > .fx-chat-column {
+    min-width: 0;
+  }
+  .code-editor-scope .me-workbench.fx-editor {
+    overflow: hidden;
+  }
+}
+
+/* The properties column: one card, the settings scrolling above the AI prompt. */
+.code-editor-scope .fx-props-column .fx-props-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--fx-card-line, rgba(255, 255, 255, 0.065));
+  border-radius: var(--fx-card-radius, 14px);
+  background: var(--fx-card, #141416);
+  overflow: hidden;
+}
+.code-editor-scope .fx-props-column .fx-panel--props {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.code-editor-scope .fx-editor .fx-panel--props .fx-library {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* "Edit with AI": a comment bubble pinned above the selected clip on the
+   timeline, its pointed corner on the clip, as in a design tool. */
+.fx-askdock {
+  position: fixed;
+  z-index: 60;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+.fx-askdock > * {
+  pointer-events: auto;
+}
+.fx-ask {
+  animation: fx-ask-in 140ms ease-out;
+}
+@keyframes fx-ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+.fx-ask__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px 12px 12px 3px;
+  background: #fafafa;
+  color: #0c0c0e;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.45),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background 120ms ease;
+}
+.fx-ask__open:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+.fx-ask--open {
+  width: 300px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px 16px 16px 4px;
+  background: #18181b;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.55),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.fx-ask__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-ask__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fx-ask__head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e4e4e7;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.fx-ask__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #8b8b93;
+  cursor: pointer;
+}
+.fx-ask__icon:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fafafa;
+}
+.fx-ask__box {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: #1b1b1e;
+  transition: border-color 140ms ease;
+}
+.fx-ask__box:focus-within {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.fx-ask__box textarea {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  max-height: 160px;
+  box-sizing: border-box;
+  padding: 10px 46px 10px 12px;
+  border: 0;
+  background: transparent;
+  color: #f4f4f5;
+  font: inherit;
+  font-family:
+    "SF Pro Display", "Kantumruy Pro Variable", Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+.fx-ask__box textarea::placeholder {
+  color: #71717a;
+}
+.fx-ask__send {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: #ededef;
+  color: #0c0c0e;
+  cursor: pointer;
+}
+.fx-ask__send:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: #52525b;
+  cursor: default;
+}
+.fx-ask__status,
+.fx-ask__reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #a1a1aa;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.fx-ask__reply {
+  display: block;
+  max-height: 96px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d4d4d8;
+}
+.fx-ask__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fx-ask__foot small {
+  overflow: hidden;
+  color: #6b6b73;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-ask__link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.fx-ask__link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fafafa;
 }

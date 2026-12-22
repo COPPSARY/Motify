@@ -39,7 +39,7 @@
 }
 
 .fx-card--selected {
-  border-color: rgba(39, 82, 201, 0.72);
+  border-color: rgba(255, 255, 255, 0.396);
 }
 
 .fx-card header {
@@ -149,7 +149,7 @@
   outline: none;
 }
 .fx-card input[type="range"]:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px rgba(91, 123, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
 }
 
 /* Colours: a small swatch, not a full-width native picker. */
@@ -200,8 +200,8 @@
   width: 8px;
   height: 4px;
   margin-top: -2px;
-  border-bottom: 2px solid #fff;
-  border-left: 2px solid #fff;
+  border-bottom: 2px solid var(--fx-ui-ink);
+  border-left: 2px solid var(--fx-ui-ink);
   transform: rotate(-45deg);
 }
 
@@ -241,10 +241,11 @@
   background: var(--fx-ui);
 }
 .fx-switch input:checked + .fx-switch__track::after {
+  background: var(--fx-ui-ink);
   transform: translateX(12px);
 }
 .fx-switch input:focus-visible + .fx-switch__track {
-  box-shadow: 0 0 0 2px rgba(91, 123, 255, 0.6);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
 }
 
 .fx-sr {
@@ -296,13 +297,13 @@
   padding: 7px 10px !important;
   border: 1px solid rgba(142, 162, 255, 0.35) !important;
   border-radius: 8px !important;
-  background: rgba(39, 82, 201, 0.16) !important;
+  background: rgba(255, 255, 255, 0.088) !important;
   color: #dbe3ff !important;
   font-size: 12.5px;
   font-weight: 500;
 }
 .fx-primary-quiet:hover {
-  background: rgba(39, 82, 201, 0.28) !important;
+  background: rgba(255, 255, 255, 0.154) !important;
 }
 
 /* Two columns that never push past the panel: each cell may shrink. */
@@ -340,7 +341,7 @@
 .fx-pills button.fx-on {
   background: var(--fx-ui);
   border-color: var(--fx-ui);
-  color: #fff;
+  color: var(--fx-ui-ink);
   font-weight: 600;
 }
 
@@ -360,7 +361,7 @@ button.fx-primary {
   border: 0;
   border-radius: 8px;
   background: var(--fx-ui);
-  color: #fff;
+  color: var(--fx-ui-ink);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
@@ -401,7 +402,7 @@ button.fx-secondary {
   margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(39, 82, 201, 0.13);
+  background: rgba(255, 255, 255, 0.072);
   color: var(--sl-text);
   line-height: 1.45;
 }
@@ -437,7 +438,7 @@ button.fx-secondary {
 .fx-drop:hover,
 .fx-drop.fx-over {
   border-color: var(--fx-ui);
-  background: rgba(39, 82, 201, 0.08);
+  background: rgba(255, 255, 255, 0.044);
 }
 
 .fx-upload {
@@ -612,7 +613,7 @@ button.fx-secondary {
 }
 
 .fx-timeline:focus-visible {
-  box-shadow: inset 0 0 0 1px rgba(39, 82, 201, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.44);
 }
 
 .fx-timeline__bar {
@@ -744,13 +745,13 @@ button.fx-secondary {
   overflow: hidden;
   border: 2px solid rgba(255, 255, 255, 0.14);
   border-radius: 7px;
-  background-color: #1f2a44;
+  background-color: #26262a;
   background-repeat: no-repeat;
   cursor: grab;
 }
 
 .fx-seg.fx-selected {
-  border-color: #f5c542;
+  border-color: #fafafa;
   z-index: 2;
 }
 
@@ -778,7 +779,7 @@ button.fx-secondary {
   margin-right: 4px;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(39, 82, 201, 1);
+  background: #e4e4e7;
   color: #111;
   font-style: normal;
 }
@@ -845,7 +846,7 @@ button.fx-secondary {
 .fx-seg.fx-selected .fx-handle,
 .fx-chip.fx-selected .fx-handle {
   opacity: 1;
-  background: #f5c542;
+  background: #fafafa;
 }
 
 .fx-handle::after {
@@ -882,7 +883,7 @@ button.fx-secondary {
 }
 
 .fx-chip--title {
-  background: rgba(39, 82, 201, 0.35);
+  background: rgba(255, 255, 255, 0.193);
   color: var(--fx-ui-text);
   cursor: grab;
 }
@@ -943,8 +944,8 @@ button.fx-secondary {
   bottom: 0;
   z-index: 6;
   width: 1px;
-  background: #f5c542;
-  box-shadow: 0 0 6px rgba(245, 197, 66, 0.7);
+  background: #fafafa;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
   pointer-events: none;
 }
 
@@ -1120,7 +1121,7 @@ dialog.fx-start::backdrop {
 }
 
 .code-editor-scope .fx-entry:hover {
-  border-color: rgba(39, 82, 201, 0.6);
+  border-color: rgba(255, 255, 255, 0.33);
   background: var(--sl-surface, #1a1a1a);
 }
 
@@ -1139,7 +1140,7 @@ dialog.fx-start::backdrop {
 }
 
 .fx-entry__icon--clips {
-  background: linear-gradient(140deg, #3d6ef2, #1f45b0);
+  background: linear-gradient(140deg, #fafafa, #e4e4e7);
   color: #fff;
 }
 
@@ -1222,7 +1223,7 @@ dialog.fx-start::backdrop {
 }
 .fx-lane-action:hover {
   border-color: rgba(142, 162, 255, 0.6);
-  background: rgba(31, 69, 176, 0.25);
+  background: rgba(255, 255, 255, 0.125);
 }
 .fx-lane-action__tag {
   padding: 0 5px;
@@ -1276,7 +1277,7 @@ dialog.fx-start::backdrop {
   border-color: rgba(255, 255, 255, 0.28);
 }
 .fx-tile:focus-visible .fx-tile__art {
-  box-shadow: 0 0 0 2px rgba(91, 123, 255, 0.6);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
 }
 .fx-tile:focus-visible {
   outline: none;
@@ -1320,7 +1321,7 @@ dialog.fx-start::backdrop {
 }
 .fx-tile__art--lower-third {
   background:
-    linear-gradient(#2752c9, #2752c9) 6px calc(100% - 6px) / 3px 16px no-repeat,
+    linear-gradient(#f4f4f5, #f4f4f5) 6px calc(100% - 6px) / 3px 16px no-repeat,
     linear-gradient(160deg, #2a2d36, #16171b);
   padding-left: 13px;
 }
@@ -1402,4 +1403,427 @@ dialog.fx-start::backdrop {
   .fx-tool--label > span:not(.fx-lane-action__tag) {
     display: none;
   }
+}
+
+/* ---- Real-editor tools: resize, markers, right-click menu, shortcuts sheet ---- */
+
+/* The timeline's top edge: drag it up for more tracks, double-click for the default. */
+.fx-timeline {
+  position: relative;
+}
+.fx-timeline__resize {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  height: 8px;
+  cursor: row-resize;
+  outline: none;
+}
+.fx-timeline__resize::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 36px;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transform: translateX(-50%);
+  transition: background 120ms ease;
+}
+.fx-timeline__resize:hover::after,
+.fx-timeline__resize:focus-visible::after,
+.fx-timeline--resizing .fx-timeline__resize::after {
+  background: rgba(255, 255, 255, 0.45);
+}
+.fx-timeline--resizing,
+.fx-timeline--resizing * {
+  cursor: row-resize !important;
+  user-select: none;
+}
+
+/* Tools stay one row: never a stray scrollbar under them. */
+.fx-timeline__tools::-webkit-scrollbar {
+  display: none;
+}
+@container (max-width: 1040px) {
+  .fx-tool--label > span:not(.fx-lane-action__tag) {
+    display: none;
+  }
+}
+.fx-tool--on {
+  color: #fafafa;
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* A marker: a small flag on the ruler, a hairline down through the tracks. */
+.fx-marker {
+  position: absolute;
+  top: 3px;
+  z-index: 4;
+  width: 9px;
+  height: 12px;
+  margin-left: -4.5px;
+  padding: 0;
+  border: none;
+  border-radius: 2px 2px 0 0;
+  background: #d4d4d8;
+  clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);
+  cursor: pointer;
+}
+.fx-marker:hover {
+  background: #ffe08a;
+}
+
+/* A muted clip: its sound is off, the picture plays on. */
+.fx-seg--muted .fx-strip {
+  filter: saturate(0.55) brightness(0.8);
+}
+.fx-seg__muted {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  display: inline-flex;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  pointer-events: none;
+}
+
+/* The right-click menu. */
+.fx-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 220px;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: #18181b;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.4);
+  color: #e4e4e7;
+  font-size: 12.5px;
+  outline: none;
+  animation: fx-menu-in 110ms ease-out;
+}
+@keyframes fx-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+}
+.fx-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-menu button:hover:not(:disabled),
+.fx-menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+.fx-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fx-menu__danger {
+  color: #fca5a5 !important;
+}
+.fx-menu kbd,
+.fx-keys kbd {
+  font:
+    500 10.5px/1 "Inter Variable",
+    Inter,
+    system-ui,
+    sans-serif;
+  color: #a1a1aa;
+}
+.fx-menu hr {
+  height: 1px;
+  margin: 4px 6px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* The keyboard shortcuts sheet (?). */
+.fx-keys-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(3px);
+  animation: fx-keys-fade 140ms ease-out;
+}
+@keyframes fx-keys-fade {
+  from {
+    opacity: 0;
+  }
+}
+.fx-keys {
+  position: relative;
+  width: min(860px, 100%);
+  max-height: min(740px, 100%);
+  overflow: auto;
+  padding: 22px 24px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: #121214;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  color: #e4e4e7;
+  outline: none;
+  animation: fx-menu-in 160ms ease-out;
+}
+.fx-keys header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.fx-keys header p {
+  margin: 4px 0 0;
+  color: #8b8b93;
+  font-size: 12.5px;
+}
+.fx-keys__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+}
+.fx-keys__close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.fx-keys__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 28px;
+  margin-top: 18px;
+}
+.fx-keys h3 {
+  margin: 12px 0 6px;
+  color: #71717a;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fx-keys ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fx-keys li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 12.5px;
+}
+.fx-keys__keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.fx-keys__keys i {
+  margin: 0 4px;
+  color: #52525b;
+  font-size: 11px;
+  font-style: normal;
+}
+.fx-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #1c1c20;
+  color: #e4e4e7;
+}
+@media (max-width: 640px) {
+  .fx-keys__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A cut between two clips: a small round button on the seam. Click for the
+   transition menu, or drop a transition tile on it. */
+.fx-join {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: #18181b;
+  color: #d4d4d8;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    background 120ms ease;
+}
+.fx-lane:hover .fx-join,
+.fx-join:focus-visible,
+.fx-join--on {
+  opacity: 1;
+}
+.fx-join:hover,
+.fx-join--drop {
+  transform: scale(1.25);
+  border-color: #fafafa;
+  background: #fafafa;
+  color: #0c0c0e;
+  opacity: 1;
+}
+.fx-join--drop {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.2);
+}
+.fx-join__mark {
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  clip-path: polygon(0 0, 55% 0, 100% 100%, 45% 100%);
+}
+.fx-join--on {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: #e4e4e7;
+  color: #18181b;
+}
+
+/* Keyframes of the selected clip, as small diamonds along its bottom edge. */
+.fx-seg__key {
+  position: absolute;
+  top: 4px;
+  z-index: 3;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  padding: 0;
+  border: 1.5px solid #0c0c0e;
+  border-radius: 2px;
+  background: #fafafa;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transform: rotate(45deg);
+  cursor: ew-resize;
+  touch-action: none;
+  transition: transform 100ms ease;
+}
+/* A bigger invisible target, so the small diamond is easy to grab. */
+.fx-seg__key::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.fx-seg__key:hover,
+.fx-seg__key--held {
+  transform: rotate(45deg) scale(1.25);
+}
+.fx-seg__key--held {
+  z-index: 4;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.35),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.fx-menu button.fx-menu__checked {
+  color: #fafafa;
+}
+.fx-menu button.fx-menu__checked::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #fafafa;
+}
+
+/* An empty overlay track offered on top while an overlay is dragged. */
+.fx-row--new .fx-lane {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.03) 0 6px,
+    transparent 6px 12px
+  );
+  outline: 1px dashed rgba(255, 255, 255, 0.16);
+  outline-offset: -3px;
+}
+.fx-row--new .fx-label {
+  color: #71717a;
+}
+
+/* A clip dragged in from the bin: the track lights up and a line marks where it lands. */
+.fx-lane--drop {
+  background: rgba(255, 255, 255, 0.05);
+}
+.fx-dropline {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  z-index: 7;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #fafafa;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+.fx-asset[draggable="true"] {
+  cursor: grab;
+}
+
+/* "Add text" on the empty Titles row, with its shortcut. */
+.fx-lane-action__key {
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  color: #a1a1aa;
+  font: inherit;
+  font-size: 10px;
+  line-height: 15px;
+}
+.fx-hint-key {
+  margin-left: auto;
+  color: #71717a;
+  font-size: 11px;
 }

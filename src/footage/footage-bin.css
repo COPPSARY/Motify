@@ -21,7 +21,7 @@
 .fx-upload-btn:hover,
 .fx-upload-btn.fx-over {
   border-color: var(--fx-ui);
-  background: rgba(39, 82, 201, 0.1);
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .fx-bin {
@@ -80,7 +80,7 @@
 .fx-asset__used {
   top: 8px;
   right: 8px;
-  background: rgba(39, 82, 201, 1);
+  background: #e4e4e7;
   color: #111;
 }
 
@@ -105,7 +105,7 @@
   border: 0;
   border-radius: 7px;
   background: var(--fx-ui);
-  color: #fff;
+  color: var(--fx-ui-ink);
   font: inherit;
   font-size: 12px;
   font-weight: 650;
@@ -363,7 +363,7 @@
 /* A card in the timeline: no filmstrip, its own colour. */
 .fx-seg.fx-seg--card {
   background: linear-gradient(135deg, #1b2747, #253d7a);
-  border-color: rgba(39, 82, 201, 0.56);
+  border-color: rgba(255, 255, 255, 0.308);
 }
 
 /* B-roll over talk, on its own lane above the video. */
@@ -387,4 +387,180 @@
 .fx-chip--broll.fx-chip--picture {
   background: linear-gradient(135deg, #3a2a4a, #5a3b6e);
   color: #f3e6ff;
+}
+
+/* ---- The bin as a media grid: small cards, three across in the usual panel
+   width, more when it is wider. A card opened for details spans the row. ---- */
+.fx-panel .fx-bin {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 12px 8px;
+}
+.fx-asset {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.fx-asset--open {
+  grid-column: 1 / -1;
+  padding-bottom: 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.fx-asset__thumb {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  transition: border-color 120ms ease;
+}
+.fx-asset--open .fx-asset__thumb {
+  aspect-ratio: 16 / 9;
+}
+.fx-asset:hover .fx-asset__thumb {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.fx-asset__state,
+.fx-asset__used,
+.fx-asset__duration {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.fx-asset__state {
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fx-asset__used {
+  top: 4px;
+  right: 4px;
+  gap: 2px;
+  padding: 2px 4px;
+}
+.fx-asset__duration {
+  right: 4px;
+  bottom: 4px;
+}
+.fx-asset__add {
+  left: auto;
+  right: 4px;
+  bottom: auto;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%) scale(0.85);
+}
+.fx-asset:hover .fx-asset__add,
+.fx-asset__add:focus-visible {
+  transform: translate(-50%, -50%);
+}
+.fx-asset__meta {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  column-gap: 2px;
+  align-items: center;
+  padding: 5px 0 0 1px;
+}
+.fx-asset--open .fx-asset__meta {
+  padding: 8px 6px 0 10px;
+}
+.fx-asset__name {
+  color: #c4c4cc;
+  font-size: 11px;
+  font-weight: 500;
+}
+.fx-asset__tags {
+  display: none;
+}
+.fx-asset--open .fx-asset__tags {
+  display: flex;
+  grid-column: 1;
+  font-size: 11px;
+}
+.fx-asset__more {
+  grid-row: 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #71717a;
+}
+.fx-asset--open .fx-asset__more {
+  grid-row: 1 / span 2;
+}
+.fx-asset--open .fx-asset__details {
+  padding: 6px 10px 8px;
+}
+
+/* Import: one small button in the library's header, as in a desktop editor. */
+.fx-library__head {
+  align-items: center;
+}
+.fx-library__head small {
+  margin-left: auto;
+}
+.fx-import {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e4e4e7;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.fx-import:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fafafa;
+}
+/* Files dragged over the library: the whole list is the drop target. */
+.fx-panel__body.fx-dropzone {
+  outline: 1.5px dashed rgba(255, 255, 255, 0.45);
+  outline-offset: -6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.fx-bin-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 28px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: transparent;
+  color: #8b8b93;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fx-bin-empty strong {
+  color: #e4e4e7;
+  font-size: 13px;
+}
+.fx-bin-empty:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #d4d4d8;
 }

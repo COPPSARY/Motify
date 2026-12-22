@@ -72,8 +72,12 @@
       class="fx-topbar__icon"
       class:is-on={chatOpen}
       aria-pressed={chatOpen}
-      aria-label={chatOpen ? "Hide AI chat" : "Show AI chat"}
-      title={chatOpen ? "Hide AI chat (Ctrl+])" : "Show AI chat (Ctrl+])"}
+      aria-label={chatOpen
+        ? "Hide properties and chat"
+        : "Show properties and chat"}
+      title={chatOpen
+        ? "Hide properties and chat (Ctrl+])"
+        : "Show properties and chat (Ctrl+])"}
       on:click={onToggleChat}><PanelRight size={16} /></button
     >
     <button

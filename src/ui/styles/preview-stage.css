@@ -326,8 +326,8 @@
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
-  background: var(--sl-brand-cobalt, #1f45b0);
-  color: #ffffff;
+  background: var(--sl-brand-cobalt, #e4e4e7);
+  color: var(--sl-brand-ink, #0c0c0e);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   cursor: pointer;
   transition:
@@ -336,7 +336,7 @@
 }
 
 .code-editor-scope .me-selection-ai__trigger:hover {
-  background: var(--sl-brand-cobalt-hover, #2752c9);
+  background: var(--sl-brand-cobalt-hover, #f4f4f5);
   transform: scale(1.06);
 }
 
@@ -386,8 +386,8 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--sl-brand-cobalt, #1f45b0);
-  color: #ffffff;
+  background: var(--sl-brand-cobalt, #e4e4e7);
+  color: var(--sl-brand-ink, #0c0c0e);
   cursor: pointer;
 }
 

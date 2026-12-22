@@ -1114,7 +1114,7 @@
   border-radius: 8px;
   background: var(--sl-brand-cobalt);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  color: #fff;
+  color: var(--sl-brand-ink, #0c0c0e);
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 600;

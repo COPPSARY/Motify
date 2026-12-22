@@ -271,8 +271,10 @@
   import OutOfCreditsDialog from "./cloud/OutOfCreditsDialog.svelte";
   import FootagePanel from "../footage/FootagePanel.svelte";
   import FootageTimeline from "../footage/FootageTimeline.svelte";
+  import FootageTransformBox from "../footage/FootageTransformBox.svelte";
   import FootageStart from "../footage/FootageStart.svelte";
   import FootageChat from "../footage/FootageChat.svelte";
+  import FootageAskBox from "../footage/FootageAskBox.svelte";
   import {
     FREE_MODEL,
     PICKED_MODEL_KEY,
@@ -288,6 +290,7 @@
     drawnCard,
     emptyEdit,
     placeCues,
+    placeSegments,
     withTranscriptCaptions,
     type FootageCard,
     type FootageClip,
@@ -308,6 +311,7 @@
   import { clipStatuses, whenClipsReady } from "../footage/clips";
   import "../footage/footage.css";
   import "../footage/footage-editor.css";
+  import "../footage/footage-inspector.css";
   import "./styles/tooltips.css";
   import { installTooltips } from "./tooltips";
   import "../footage/footage-bin.css";
@@ -1040,6 +1044,24 @@
     }
   }
 
+  /**
+   * The one selected clip under the playhead, paused: it gets move, scale and
+   * rotate handles on the preview.
+   */
+  $: footageBoxSegment =
+    footageMode &&
+    footageEdit &&
+    footageSelection.length === 1 &&
+    !snapshot.playing
+      ? (placeSegments(footageEdit).find(
+          (item) =>
+            item.segment.id === footageSelection[0] &&
+            !item.segment.card &&
+            snapshot.time >= item.start - 1e-3 &&
+            snapshot.time < item.end,
+        )?.segment ?? null)
+      : null;
+
   /** Outlines of the selected parts visible in the preview, in stage coordinates. */
   let footageOutlines: Array<{
     id: string;
@@ -1055,6 +1077,7 @@
     editorRevision,
     fitScale,
     zoom,
+    footageBoxSegment,
   );
   function computeFootageOutlines(
     selection: string[],
@@ -1096,7 +1119,11 @@
         if (placed.cue.id === id)
           add(id, previewRoot.querySelector(`#fx-cue-${index}`));
       });
-      if (edit.segments.some((segment) => segment.id === id))
+      // A clip with its transform handles on screen needs no outline too.
+      if (
+        edit.segments.some((segment) => segment.id === id) &&
+        id !== footageBoxSegment?.id
+      )
         add(id, previewRoot.querySelector(`[id="fx-shot-${id}"]`));
     }
     return outlines;
@@ -7814,6 +7841,25 @@ Voice over direction: ${voiceNote}`
                     ></div>
                   </div>
                 </div>
+                {#if footageBoxSegment && footageEdit && !exporting}
+                  <div
+                    class="me-canvas-frame me-canvas-overlay"
+                    style:width={`${canvasView.film.width}px`}
+                    style:height={`${canvasView.film.height}px`}
+                    style:transform={frameTransform(canvasView.layout)}
+                  >
+                    <FootageTransformBox
+                      edit={footageEdit}
+                      segment={footageBoxSegment}
+                      time={snapshot.time}
+                      width={canvasView.film.width}
+                      height={canvasView.film.height}
+                      viewScale={fitScale * zoom * canvasView.layout.scale}
+                      onChange={(next, label) =>
+                        void applyFootageEdit(next, label)}
+                    />
+                  </div>
+                {/if}
                 {#if hoverLayerRect}
                   <div
                     class="me-canvas-frame me-canvas-overlay"
@@ -8083,7 +8129,21 @@ Voice over direction: ${voiceNote}`
               onUndo={() => void undoFootage()}
               onRedo={() => void redoFootage()}
               onTogglePlay={() => void togglePlayback()}
-            />
+              onSelectMany={(ids) => (footageSelection = ids)}
+              projectId={cloudProject?.id ?? ""}
+              onNotice={(message) => showNotice(message)}
+            >
+              <FootageAskBox
+                slot="ask"
+                selection={footageSelectionChips}
+                messages={assistantMessages}
+                busy={footageBusy}
+                activity={footageActivity}
+                canWrite={footageEdit.segments.length > 0}
+                onInstruct={(text) => void runFootageInstruction(text, [])}
+                onOpenChat={() => (footageSelection = [])}
+              />
+            </FootageTimeline>
           {/if}
           <!-- The timeline panel is off with its toggle: raw films have no tweens or layers to show. -->
           {#if timelineOpen && hasEditorProject && !footageMode}
@@ -8243,7 +8303,37 @@ Voice over direction: ${voiceNote}`
           {/if}
         </div>
 
-        {#if footageMode && footageEdit}
+        {#if footageMode && footageEdit && footageSelection.length > 0}
+          <!-- Something selected: its properties take the right column, with the AI a click away. -->
+          <aside
+            class="me-properties-panel fx-chat-column fx-props-column"
+            aria-label="Properties"
+          >
+            <div class="fx-props-card">
+              <FootagePanel
+                view="selection"
+                edit={footageEdit}
+                {maxVideoBytes}
+                {workspaceId}
+                projectId={cloudProject?.id ?? ""}
+                onGenerateCard={(segmentId) =>
+                  void generateMotionCards([segmentId])}
+                time={snapshot.time}
+                selectedIds={footageSelection}
+                onChange={(next, label) => void applyFootageEdit(next, label)}
+                onSeek={(time) => runtime?.seek(time)}
+                onSelect={selectFootage}
+                onNotice={(message) => showNotice(message)}
+                listSongs={async () =>
+                  (
+                    await musicApi.listAudioTracks(workspaceId, {
+                      scope: "system",
+                    })
+                  ).tracks}
+              />
+            </div>
+          </aside>
+        {:else if footageMode && footageEdit}
           <FootageChat
             messages={assistantMessages}
             busy={footageBusy}

@@ -247,20 +247,24 @@
         <strong>Tiffy</strong>
         <small>Edits your footage · every change can be undone</small>
       </span>
-      <button
-        type="button"
-        class="ai-chat-history fx-recut-toggle"
-        class:is-open={recutOpen}
-        aria-pressed={recutOpen}
-        title={hasCut ? "Re-cut from a brief" : "Cut my video"}
-        on:click={() => {
-          recutTouched = true;
-          recutOpen = !recutOpen;
-        }}><Clapperboard size={16} /></button
-      >
+      {#if !hasCut}
+        <!-- Before the first cut only: shows or hides the "Cut my video" form. -->
+        <button
+          type="button"
+          class="ai-chat-history fx-recut-toggle"
+          class:is-open={recutOpen}
+          aria-pressed={recutOpen}
+          title="Cut my video with AI"
+          aria-label="Cut my video with AI"
+          on:click={() => {
+            recutTouched = true;
+            recutOpen = !recutOpen;
+          }}><Clapperboard size={16} /></button
+        >
+      {/if}
     </header>
 
-    {#if recutOpen}
+    {#if recutOpen && !hasCut}
       <form class="fx-recut" on:submit|preventDefault={recut}>
         <div class="fx-recut__head">
           <strong>{hasCut ? "Re-cut from a brief" : "Cut my video"}</strong>

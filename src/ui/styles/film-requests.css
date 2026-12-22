@@ -253,7 +253,7 @@
   padding: 0 14px;
   border-radius: 9px;
   background: var(--sl-brand-cobalt);
-  color: #fff;
+  color: var(--sl-brand-ink, #0c0c0e);
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;

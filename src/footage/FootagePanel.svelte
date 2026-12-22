@@ -1,9 +1,11 @@
 <script lang="ts">
   import {
     AlertTriangle,
+    Check,
     ChevronDown,
     Captions,
     Clapperboard,
+    Settings2,
     Film,
     Loader2,
     Music,
@@ -17,6 +19,8 @@
   } from "lucide-svelte";
   import { tick } from "svelte";
   import PickMenu from "../ui/cloud/PickMenu.svelte";
+  import FootageInspector from "./FootageInspector.svelte";
+  import FootageTitleInspector from "./FootageTitleInspector.svelte";
   import { importStock, searchStock, type StockItem } from "../api/stock";
   import {
     VIDEO_ACCEPT,
@@ -31,19 +35,19 @@
     FOOTAGE_CARD_TEMPLATES,
     FOOTAGE_CARD_THEMES,
     FOOTAGE_FORMATS,
-    FOOTAGE_TITLE_STYLES,
     FOOTAGE_TRANSITIONS,
     addClip,
     addCard,
     addCutaway,
     addPicture,
-    addTitle,
+    addTitleFrom,
+    TEXT_TEMPLATES,
+    type TextTemplate,
     appendClip,
     withTranscriptCaptions,
     clipOf,
     cleanBox,
     cutawayMaxLength,
-    editDuration,
     FOOTAGE_CORNERS,
     FOOTAGE_WINDOW_SIZES,
     placementBoxes,
@@ -57,7 +61,6 @@
     removeCutaway,
     updateCard,
     updateCutaway,
-    updateTitle,
     CAPTION_FONTS,
     CAPTION_SIZE_MAX,
     CAPTION_SIZE_MIN,
@@ -73,7 +76,6 @@
     type FootageCorner,
     type FootageCutaway,
     type FootagePlacement,
-    type FootageTitleStyle,
     type FootageWindowSize,
   } from "./edit";
 
@@ -107,14 +109,43 @@
    * chat on the right (FootageChat) is where the person asks the AI.
    */
   type Tab = "edit" | "clips" | "text" | "audio" | "look";
-  let tab: Tab = "clips";
-  // Selecting something opens its settings.
-  let lastSelection = "";
-  $: if (selectedIds.join(",") !== lastSelection) {
-    lastSelection = selectedIds.join(",");
-    if (selectedIds.length > 0) tab = "edit";
+
+  const FRAME_RATES = [
+    { fps: 24, hint: "Film look" },
+    { fps: 25, hint: "PAL video" },
+    { fps: 30, hint: "Most social video" },
+    { fps: 50, hint: "Smooth, PAL" },
+    { fps: 60, hint: "Smoothest motion" },
+  ];
+
+  const QUALITY_KEY = "motify.previewQuality";
+  let previewQuality: "full" | "smooth" =
+    typeof localStorage !== "undefined" &&
+    localStorage.getItem(QUALITY_KEY) === "smooth"
+      ? "smooth"
+      : "full";
+  $: if (typeof document !== "undefined")
+    document.documentElement.classList.toggle(
+      "fx-preview-smooth",
+      previewQuality === "smooth",
+    );
+  function setPreviewQuality(next: "full" | "smooth"): void {
+    previewQuality = next;
+    try {
+      localStorage.setItem(QUALITY_KEY, next);
+    } catch {
+      // Private mode: the choice lasts this session.
+    }
   }
-  const RAIL = [
+  /**
+   * "library": the left column (footage, text, audio, format). "selection": the
+   * right column's properties of what is selected, as in any editor.
+   */
+  export let view: "library" | "selection" = "library";
+  let tab: Tab = "clips";
+  $: if (view === "selection") tab = "edit";
+  else if (tab === "edit") tab = "clips";
+  const ALL_TOOLS = [
     {
       tab: "edit" as const,
       label: "Selected",
@@ -141,11 +172,22 @@
     },
     {
       tab: "look" as const,
-      label: "Format",
-      title: "Format & colours",
-      icon: Clapperboard,
+      label: "Settings",
+      title: "Settings",
+      icon: Settings2,
     },
   ];
+
+  const FORMAT_NOTE: Record<
+    (typeof FOOTAGE_FORMATS)[number],
+    { hint: string; shape: string }
+  > = {
+    "9:16": { hint: "TikTok, Reels", shape: "tall" },
+    "16:9": { hint: "YouTube", shape: "wide" },
+    "1:1": { hint: "Feed", shape: "square" },
+  };
+
+  $: RAIL = ALL_TOOLS.filter((item) => item.tab !== "edit");
 
   /** Opens the file picker for more clips (the top bar's Upload button). */
   export async function upload(): Promise<void> {
@@ -165,7 +207,6 @@
       : null;
   $: title = edit.titles.find((item) => item.id === selectedId);
   $: cue = edit.captions.cues.find((item) => item.id === selectedId);
-  $: total = editDuration(edit);
   $: watchClips(edit.clips.map((clip) => clip.assetId));
   // What each clip says, for free captions.
   $: spoken = Object.fromEntries(
@@ -186,13 +227,6 @@
   // ---- cards ----------------------------------------------------------------------------
 
   /** Text over the video, each tile drawn in the look it adds. */
-  const TEXT_PRESETS = [
-    { style: "headline", label: "Headline", sample: "Aa" },
-    { style: "kinetic", label: "Big statement", sample: "WOW" },
-    { style: "badge", label: "Price badge", sample: "$9" },
-    { style: "lower-third", label: "Name / place", sample: "Dara" },
-    { style: "cta", label: "Call to action", sample: "Order" },
-  ] as const;
 
   const CARD_PRESETS: Array<{ label: string; card: FootageCard }> = [
     {
@@ -603,10 +637,13 @@
     }
   }
 
-  function newTitle(style: FootageTitleStyle): void {
-    const next = addTitle(edit, time, style);
-    onChange(next, "Add title");
-    onSelect(next.titles[next.titles.length - 1]!.id, false);
+  function newTitle(template: TextTemplate): void {
+    const next = addTitleFrom(edit, time, template);
+    const added = next.titles[next.titles.length - 1]!;
+    // A moment in, past its entrance, so the new words show in the preview.
+    onSeek(added.start + Math.min(0.6, added.duration / 2));
+    onChange(next, `Add ${template.label.toLowerCase()}`);
+    onSelect(added.id, false);
   }
 
   // ---- audio ------------------------------------------------------------------------------
@@ -668,23 +705,32 @@
   ] as const;
 </script>
 
-<aside class="fx-panel" aria-label="Footage editor">
-  <nav class="fx-rail" aria-label="Footage tools">
-    {#each RAIL as item (item.tab)}
-      <button
-        type="button"
-        class:fx-on={tab === item.tab}
-        aria-pressed={tab === item.tab}
-        title={item.label}
-        on:click={() => (tab = item.tab)}
-        ><svelte:component this={item.icon} size={18} /><span>{item.label}</span
-        ></button
-      >
-    {/each}
-  </nav>
+<aside
+  class="fx-panel"
+  class:fx-panel--props={view === "selection"}
+  aria-label={view === "selection" ? "Properties" : "Footage editor"}
+>
+  {#if view === "library"}<nav class="fx-rail" aria-label="Footage tools">
+      {#each RAIL as item (item.tab)}
+        <button
+          type="button"
+          class:fx-on={tab === item.tab}
+          aria-pressed={tab === item.tab}
+          title={item.label}
+          on:click={() => (tab = item.tab)}
+          ><svelte:component this={item.icon} size={18} /><span
+            >{item.label}</span
+          ></button
+        >
+      {/each}
+    </nav>{/if}
   <div class="fx-library">
     <header class="fx-library__head">
-      <strong>{RAIL.find((item) => item.tab === tab)?.title}</strong>
+      <strong
+        >{view === "selection"
+          ? "Properties"
+          : ALL_TOOLS.find((item) => item.tab === tab)?.title}</strong
+      >
       <small
         >{tab === "edit"
           ? selectedIds.length > 1
@@ -694,12 +740,38 @@
             ? `${readyCount}/${edit.clips.length} ready`
             : tab === "text"
               ? `${edit.titles.length} titles`
-              : tab === "look"
-                ? edit.format
-                : ""}</small
+              : ""}</small
       >
+      {#if view === "library" && tab === "clips"}
+        <button
+          type="button"
+          class="fx-import"
+          title={`Import videos or pictures: MP4, MOV or WebM up to ${maxMb} MB each${maxVideoBytes < VIDEO_MAX_BYTES ? " on Free" : ""}. You can also drop files here.`}
+          on:click={() => fileInput?.click()}
+          ><Upload size={14} /> Import</button
+        >
+      {/if}
     </header>
-    <div class="fx-panel__body">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="fx-panel__body"
+      class:fx-dropzone={dragOver}
+      on:dragover={(e) => {
+        if (tab !== "clips" || !e.dataTransfer?.types.includes("Files")) return;
+        e.preventDefault();
+        dragOver = true;
+      }}
+      on:dragleave={(e) => {
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node))
+          dragOver = false;
+      }}
+      on:drop={(e) => {
+        if (tab !== "clips" || !e.dataTransfer?.files.length) return;
+        e.preventDefault();
+        dragOver = false;
+        void addFiles(e.dataTransfer.files);
+      }}
+    >
       {#if tab === "edit"}
         {#if cutaway && !cardHost}
           {@const shown = clipOf(edit, cutaway.assetId)}
@@ -1180,324 +1252,10 @@
                 >{fmt(segment.out - segment.in)} s</small
               >
             </header>
-            <div class="fx-grid2">
-              <label
-                >In (s)<input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={fmt(segment.in)}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, {
-                        in: Math.max(0, Math.min(num(e), segment.out - 0.3)),
-                      }),
-                      "Trim start",
-                    )}
-                /></label
-              >
-              <label
-                >Out (s)<input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={fmt(segment.out)}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, {
-                        out: Math.min(
-                          clip?.duration ?? segment.out,
-                          Math.max(num(e), segment.in + 0.3),
-                        ),
-                      }),
-                      "Trim end",
-                    )}
-                /></label
-              >
-              <label
-                >Transition in
-                <PickMenu
-                  variant="field"
-                  label="Transition in"
-                  value={segment.transition}
-                  onSelect={(v) =>
-                    onChange(
-                      updateSegment(edit, segment.id, {
-                        transition: v as typeof segment.transition,
-                      }),
-                      "Transition",
-                    )}
-                  options={FOOTAGE_TRANSITIONS.map((option) => ({
-                    value: option,
-                    label: option,
-                  }))}
-                />
-              </label>
-              {#if segment.transition !== "cut"}
-                <label class="fx-check"
-                  ><input
-                    type="checkbox"
-                    checked={segment.whoosh === true}
-                    on:change={(e) =>
-                      onChange(
-                        updateSegment(edit, segment.id, {
-                          whoosh: (e.currentTarget as HTMLInputElement).checked,
-                        }),
-                        "Whoosh",
-                      )}
-                  /> Whoosh</label
-                >
-              {/if}
-              <label
-                >Layout
-                <PickMenu
-                  variant="field"
-                  label="Layout"
-                  value={segment.layout === "split" && segment.overlay
-                    ? segment.overlay.assetId
-                    : ""}
-                  onSelect={(v) => {
-                    const assetId = v;
-                    onChange(
-                      updateSegment(
-                        edit,
-                        segment.id,
-                        assetId
-                          ? {
-                              layout: "split",
-                              overlay: {
-                                assetId,
-                                in:
-                                  segment.overlay?.assetId === assetId
-                                    ? segment.overlay.in
-                                    : 0,
-                              },
-                            }
-                          : { layout: "full", overlay: undefined },
-                      ),
-                      assetId ? "Split screen" : "Full frame",
-                    );
-                  }}
-                  options={[
-                    { value: "", label: "Full frame" },
-                    ...edit.clips
-                      .filter((item) => item.assetId !== segment.assetId)
-                      .map((other) => ({
-                        value: other.assetId,
-                        label: `Split · ${other.name} on top`,
-                      })),
-                  ]}
-                />
-              </label>
-              {#if segment.layout === "split" && segment.overlay}
-                <label
-                  >Top clip from (s)<input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={fmt(segment.overlay.in)}
-                    on:change={(e) =>
-                      onChange(
-                        updateSegment(edit, segment.id, {
-                          overlay: {
-                            ...segment.overlay!,
-                            in: Math.max(0, num(e)),
-                          },
-                        }),
-                        "Split start",
-                      )}
-                  /></label
-                >
-              {/if}
-              <label class="fx-check"
-                ><input
-                  type="checkbox"
-                  checked={(segment.punch ?? 1) > 1}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, {
-                        punch: (e.currentTarget as HTMLInputElement).checked
-                          ? 1.08
-                          : 1,
-                      }),
-                      "Punch-in",
-                    )}
-                /> Closer framing</label
-              >
-              <label
-                >Push-in<input
-                  type="range"
-                  min="1"
-                  max="1.3"
-                  step="0.02"
-                  value={segment.zoom}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, { zoom: num(e) }),
-                      "Push-in",
-                    )}
-                /></label
-              >
-              <label
-                >Volume<input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={segment.volume}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, { volume: num(e) }),
-                      "Clip volume",
-                    )}
-                /></label
-              >
-              <label title="J-cut: this clip's sound starts before its picture"
-                >J-cut (s)<input
-                  type="number"
-                  min="0"
-                  max="2"
-                  step="0.1"
-                  value={fmt(segment.audioLead)}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, {
-                        audioLead: Math.max(0, Math.min(2, num(e))),
-                      }),
-                      "J-cut",
-                    )}
-                /></label
-              >
-              <label
-                title="L-cut: this clip's sound runs on under the next picture"
-                >L-cut (s)<input
-                  type="number"
-                  min="0"
-                  max="2"
-                  step="0.1"
-                  value={fmt(segment.audioTail)}
-                  on:change={(e) =>
-                    onChange(
-                      updateSegment(edit, segment.id, {
-                        audioTail: Math.max(0, Math.min(2, num(e))),
-                      }),
-                      "L-cut",
-                    )}
-                /></label
-              >
-            </div>
+            <FootageInspector {edit} {segment} {time} {onChange} {onSeek} />
           </section>
         {:else if title}
-          <section class="fx-card fx-card--selected">
-            <header><strong>Title</strong><small>{title.style}</small></header>
-            <label
-              >Text<input
-                type="text"
-                lang="km"
-                value={title.text}
-                on:change={(e) =>
-                  onChange(
-                    updateTitle(edit, title.id, { text: text(e) }),
-                    "Title text",
-                  )}
-              /></label
-            >
-            <label
-              >Second line<input
-                type="text"
-                lang="km"
-                value={title.sub ?? ""}
-                on:change={(e) =>
-                  onChange(
-                    updateTitle(edit, title.id, { sub: text(e) || undefined }),
-                    "Title text",
-                  )}
-              /></label
-            >
-            <label
-              >Colour<input
-                type="color"
-                value={title.color ??
-                  (title.style === "headline" ? edit.theme.accent : "#ffffff")}
-                on:change={(e) =>
-                  onChange(
-                    updateTitle(edit, title.id, { color: text(e) }),
-                    "Title colour",
-                  )}
-              /></label
-            >
-            <div class="fx-grid2">
-              <label
-                >Style
-                <PickMenu
-                  variant="field"
-                  label="Style"
-                  value={title.style}
-                  onSelect={(v) =>
-                    onChange(
-                      updateTitle(edit, title.id, {
-                        style: v as FootageTitleStyle,
-                      }),
-                      "Title style",
-                    )}
-                  options={FOOTAGE_TITLE_STYLES.map((option) => ({
-                    value: option,
-                    label: option,
-                  }))}
-                />
-              </label>
-              <label
-                >Position
-                <PickMenu
-                  variant="field"
-                  label="Position"
-                  value={title.position}
-                  onSelect={(v) =>
-                    onChange(
-                      updateTitle(edit, title.id, {
-                        position: v as typeof title.position,
-                      }),
-                      "Title position",
-                    )}
-                  options={[
-                    { value: "top", label: "top" },
-                    { value: "center", label: "center" },
-                    { value: "bottom", label: "bottom" },
-                  ]}
-                />
-              </label>
-              <label
-                >Start (s)<input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={fmt(title.start)}
-                  on:change={(e) =>
-                    onChange(
-                      updateTitle(edit, title.id, {
-                        start: Math.max(0, Math.min(total - 0.3, num(e))),
-                      }),
-                      "Move title",
-                    )}
-                /></label
-              >
-              <label
-                >Length (s)<input
-                  type="number"
-                  step="0.1"
-                  min="0.4"
-                  value={fmt(title.duration)}
-                  on:change={(e) =>
-                    onChange(
-                      updateTitle(edit, title.id, {
-                        duration: Math.max(0.4, num(e)),
-                      }),
-                      "Title length",
-                    )}
-                /></label
-              >
-            </div>
-          </section>
+          <FootageTitleInspector {edit} {title} {onChange} />
         {:else if cue}
           <section class="fx-card fx-card--selected">
             <header><strong>Caption</strong></header>
@@ -1544,25 +1302,6 @@
           </div>
         {/if}
       {:else if tab === "clips"}
-        <button
-          type="button"
-          class="fx-upload-btn"
-          class:fx-over={dragOver}
-          title={`.mp4, .mov or .webm, up to ${maxMb} MB each`}
-          on:click={() => fileInput.click()}
-          on:dragover|preventDefault={() => (dragOver = true)}
-          on:dragleave={() => (dragOver = false)}
-          on:drop|preventDefault={(e) => {
-            dragOver = false;
-            void addFiles(e.dataTransfer?.files ?? null);
-          }}><Upload size={15} /> Upload videos or pictures</button
-        >
-        <p class="fx-upload-limit">
-          MP4, MOV or WebM · up to {maxMb} MB each{maxVideoBytes <
-          VIDEO_MAX_BYTES
-            ? " on Free"
-            : ""}
-        </p>
         <input
           bind:this={fileInput}
           type="file"
@@ -1627,6 +1366,17 @@
             >
           {/if}
         </form>
+        {#if edit.clips.length === 0 && uploads.length === 0}
+          <button
+            type="button"
+            class="fx-bin-empty"
+            on:click={() => fileInput?.click()}
+          >
+            <Upload size={18} />
+            <strong>No media yet</strong>
+            <span>Import videos or pictures, or drop them here</span>
+          </button>
+        {/if}
         <ul class="fx-bin">
           {#each edit.clips as clip (clip.assetId)}
             {@const status = $clipStatuses[clip.assetId]}
@@ -1634,7 +1384,22 @@
               (segment) => segment.assetId === clip.assetId,
             ).length}
             {@const open = openClip === clip.assetId}
-            <li class="fx-asset" class:fx-asset--open={open}>
+            <li
+              class="fx-asset"
+              class:fx-asset--open={open}
+              draggable={status?.status !== "failed" ? "true" : "false"}
+              title={status?.status !== "failed"
+                ? "Drag onto the timeline: the video track or an overlay track"
+                : undefined}
+              on:dragstart={(event) => {
+                event.dataTransfer?.setData(
+                  "application/x-motify-clip",
+                  clip.assetId,
+                );
+                if (event.dataTransfer)
+                  event.dataTransfer.effectAllowed = "copy";
+              }}
+            >
               <div
                 class="fx-asset__thumb"
                 style:background-image={posters[clip.assetId]
@@ -1651,17 +1416,22 @@
                     {STAGE_LABEL[status?.stage ?? "queued"]}…</span
                   >
                 {/if}
-                {#if uses > 0}<span class="fx-asset__used"
-                    >In video{uses > 1 ? ` ×${uses}` : ""}</span
+                {#if uses > 0}<span
+                    class="fx-asset__used"
+                    title={`In the video${uses > 1 ? ` ${uses} times` : ""}`}
+                    ><Check size={11} strokeWidth={3} />{uses > 1
+                      ? uses
+                      : ""}</span
                   >{/if}
                 <span class="fx-asset__duration">{clock(clip.duration)}</span>
                 <button
                   type="button"
                   class="fx-asset__add"
                   title="Add the whole clip to the end"
+                  aria-label={`Add ${clip.name} to the end`}
                   on:click={() =>
                     onChange(appendClip(edit, clip.assetId), "Add clip")}
-                  ><Plus size={14} /> Add</button
+                  ><Plus size={14} strokeWidth={2.5} /></button
                 >
               </div>
               <div class="fx-asset__meta">
@@ -1684,7 +1454,7 @@
                   title={open ? "Hide details" : "Details and best moments"}
                   on:click={() => (openClip = open ? "" : clip.assetId)}
                 >
-                  <ChevronDown size={15} />
+                  <ChevronDown size={13} />
                 </button>
               </div>
               {#if open}
@@ -1770,6 +1540,44 @@
           {/each}
         </ul>
       {:else if tab === "text"}
+        <section class="fx-card">
+          <header>
+            <strong><Type size={14} /> Add text</strong>
+            <small class="fx-hint-key">Press T on the timeline</small>
+          </header>
+          <div class="fx-ttpls">
+            {#each TEXT_TEMPLATES as template (template.id)}
+              <button
+                type="button"
+                class="fx-ttpl"
+                title={`Add “${template.label}” at the playhead`}
+                on:click={() => newTitle(template)}
+              >
+                <span class={`fx-ttpl__art fx-ttpl__art--${template.id}`}
+                  ><span>{template.sample}</span></span
+                >
+                <span class="fx-ttpl__name">{template.label}</span>
+              </button>
+            {/each}
+          </div>
+          <ul class="fx-list">
+            {#each edit.titles as item (item.id)}
+              <li>
+                <button
+                  type="button"
+                  class:fx-on={selectedIds.includes(item.id)}
+                  on:click={(e) => {
+                    onSelect(item.id, e.ctrlKey || e.metaKey || e.shiftKey);
+                    onSeek(item.start + 0.001);
+                  }}
+                  ><span>{item.text}</span><small
+                    >{fmt(item.start)}s · {item.style}</small
+                  ></button
+                >
+              </li>
+            {/each}
+          </ul>
+        </section>
         <section class="fx-card">
           <header>
             <strong
@@ -2167,43 +1975,6 @@
         </section>
         <section class="fx-card">
           <header>
-            <strong><Type size={14} /> Text over the video</strong>
-          </header>
-          <div class="fx-tiles">
-            {#each TEXT_PRESETS as preset (preset.style)}
-              <button
-                type="button"
-                class="fx-tile"
-                title={`Add ${preset.label.toLowerCase()} at the playhead`}
-                on:click={() => newTitle(preset.style)}
-              >
-                <span class={`fx-tile__art fx-tile__art--${preset.style}`}
-                  >{preset.sample}</span
-                >
-                <span class="fx-tile__name">{preset.label}</span>
-              </button>
-            {/each}
-          </div>
-          <ul class="fx-list">
-            {#each edit.titles as item (item.id)}
-              <li>
-                <button
-                  type="button"
-                  class:fx-on={selectedIds.includes(item.id)}
-                  on:click={(e) => {
-                    onSelect(item.id, e.ctrlKey || e.metaKey || e.shiftKey);
-                    onSeek(item.start + 0.001);
-                  }}
-                  ><span>{item.text}</span><small
-                    >{fmt(item.start)}s · {item.style}</small
-                  ></button
-                >
-              </li>
-            {/each}
-          </ul>
-        </section>
-        <section class="fx-card">
-          <header>
             <strong><Clapperboard size={14} /> Motion cards</strong>
           </header>
           <p class="fx-hint">
@@ -2348,51 +2119,138 @@
           >
         </section>
       {:else}
-        <section class="fx-card">
-          <header><strong><Clapperboard size={14} /> Format</strong></header>
-          <div class="fx-pills" role="group" aria-label="Format">
-            {#each FOOTAGE_FORMATS as option (option)}
+        <div class="fx-set">
+          <section class="fx-set__sec">
+            <h4>Canvas</h4>
+            <div
+              class="fx-set__canvas"
+              role="radiogroup"
+              aria-label="Canvas size"
+            >
+              {#each FOOTAGE_FORMATS as option (option)}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={edit.format === option}
+                  class:fx-on={edit.format === option}
+                  title={`${option} · ${FORMAT_NOTE[option].hint}`}
+                  on:click={() =>
+                    edit.format !== option &&
+                    onChange(setFormat(edit, option), `Canvas ${option}`)}
+                >
+                  <span
+                    class="fx-set__frame fx-set__frame--{FORMAT_NOTE[option]
+                      .shape}"
+                  ></span>
+                  <strong>{option}</strong>
+                  <small>{FORMAT_NOTE[option].hint}</small>
+                </button>
+              {/each}
+            </div>
+          </section>
+
+          <section class="fx-set__sec">
+            <div class="fx-set__row">
+              <h4>Frame rate</h4>
+              <small>{edit.fps} fps · used by the export</small>
+            </div>
+            <div class="fx-set__seg" role="radiogroup" aria-label="Frame rate">
+              {#each FRAME_RATES as rate (rate.fps)}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={edit.fps === rate.fps}
+                  class:fx-on={edit.fps === rate.fps}
+                  title={rate.hint}
+                  on:click={() =>
+                    edit.fps !== rate.fps &&
+                    onChange({ ...edit, fps: rate.fps }, `${rate.fps} fps`)}
+                  >{rate.fps}</button
+                >
+              {/each}
+            </div>
+            <p class="fx-set__note">
+              30 suits most social video. 24 looks like film. 60 is smoothest
+              for fast motion.
+            </p>
+          </section>
+
+          <section class="fx-set__sec">
+            <div class="fx-set__row">
+              <h4>Preview quality</h4>
+              <small>editor only</small>
+            </div>
+            <div
+              class="fx-set__seg fx-set__seg--two"
+              role="radiogroup"
+              aria-label="Preview quality"
+            >
               <button
                 type="button"
-                class:fx-on={edit.format === option}
-                on:click={() =>
-                  onChange(setFormat(edit, option), `Format ${option}`)}
-                >{option}{option === "9:16"
-                  ? " · TikTok, Reels"
-                  : option === "16:9"
-                    ? " · YouTube"
-                    : " · Feed"}</button
+                role="radio"
+                aria-checked={previewQuality === "full"}
+                class:fx-on={previewQuality === "full"}
+                title="Every effect, as it will export"
+                on:click={() => setPreviewQuality("full")}>Full</button
               >
-            {/each}
-          </div>
-        </section>
-        <section class="fx-card">
-          <header><strong>Colours</strong></header>
-          <div class="fx-grid2">
-            <label
-              >Accent<input
-                type="color"
-                value={edit.theme.accent}
-                on:change={(e) =>
-                  onChange(
-                    { ...edit, theme: { ...edit.theme, accent: text(e) } },
-                    "Accent colour",
-                  )}
-              /></label
-            >
-            <label
-              >Text on accent<input
-                type="color"
-                value={edit.theme.ink}
-                on:change={(e) =>
-                  onChange(
-                    { ...edit, theme: { ...edit.theme, ink: text(e) } },
-                    "Text colour",
-                  )}
-              /></label
-            >
-          </div>
-        </section>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={previewQuality === "smooth"}
+                class:fx-on={previewQuality === "smooth"}
+                title="Skips blurs while you edit, for smoother playback"
+                on:click={() => setPreviewQuality("smooth")}>Smooth</button
+              >
+            </div>
+            <p class="fx-set__note">
+              Smooth skips blurs while you edit, for slower computers. The
+              export always has every effect.
+            </p>
+          </section>
+
+          <section class="fx-set__sec">
+            <h4>Brand colours</h4>
+            <label class="fx-set__colour">
+              <span class="fx-set__chip" style:background={edit.theme.accent}
+                ><input
+                  type="color"
+                  value={edit.theme.accent}
+                  aria-label="Accent colour"
+                  on:change={(e) =>
+                    onChange(
+                      { ...edit, theme: { ...edit.theme, accent: text(e) } },
+                      "Accent colour",
+                    )}
+                /></span
+              >
+              <span class="fx-set__colour-text"
+                ><strong>Accent</strong><small>Headlines, badges, buttons</small
+                ></span
+              >
+              <code>{edit.theme.accent.toUpperCase()}</code>
+            </label>
+            <label class="fx-set__colour">
+              <span class="fx-set__chip" style:background={edit.theme.ink}
+                ><input
+                  type="color"
+                  value={edit.theme.ink}
+                  aria-label="Text on accent colour"
+                  on:change={(e) =>
+                    onChange(
+                      { ...edit, theme: { ...edit.theme, ink: text(e) } },
+                      "Text colour",
+                    )}
+                /></span
+              >
+              <span class="fx-set__colour-text"
+                ><strong>Text on accent</strong><small
+                  >Words on badges and buttons</small
+                ></span
+              >
+              <code>{edit.theme.ink.toUpperCase()}</code>
+            </label>
+          </section>
+        </div>
       {/if}
     </div>
   </div>

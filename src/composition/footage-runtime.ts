@@ -19,6 +19,17 @@ import {
   markTime,
   sameBox,
   spokenWords,
+  DEFAULT_TRANSFORM,
+  MOTION_PROPERTIES,
+  baseMotion,
+  gsapEase,
+  cleanCurve,
+  bezierAt,
+  type Keyframe,
+  keysOf,
+  motionAt,
+  type FootageSegment,
+  type MotionProperty,
   type CaptionWord,
   type FootageCard,
   type FootageEdit,
@@ -110,6 +121,97 @@ function ensureFonts(root: HTMLElement): void {
   root.prepend(style);
 }
 
+const GSAP_PROPERTY: Readonly<Record<MotionProperty, string>> = {
+  x: "xPercent",
+  y: "yPercent",
+  scale: "scale",
+  rotation: "rotation",
+  opacity: "opacity",
+};
+
+/**
+ * A clip's transform and keyframes on the timeline. Keyframes are in source
+ * time, so the stretch between the clip's in and out is what plays: whole
+ * spans between two keyframes tween with their curve, and a span cut by a
+ * trim is drawn in short straight steps that follow the same curve.
+ */
+/** A keyframe's GSAP ease: its drawn curve as a function, or its named ease. */
+function gsapEaseOf(key: Keyframe): string | ((p: number) => number) {
+  const curve = cleanCurve(key.curve);
+  return curve ? (p: number) => bezierAt(curve, p) : gsapEase(key.ease);
+}
+
+function animateMotion(
+  timeline: CompositionContext["timeline"],
+  frame: HTMLElement,
+  segment: FootageSegment,
+  start: number,
+): void {
+  const epsilon = 1e-4;
+  const at = (source: number) => start + (source - segment.in);
+  for (const property of MOTION_PROPERTIES) {
+    const name = GSAP_PROPERTY[property];
+    const keys = keysOf(segment, property);
+    if (keys.length === 0) {
+      const value = baseMotion(segment, property);
+      if (value !== DEFAULT_TRANSFORM[property])
+        timeline.set(frame, { [name]: value }, 0);
+      continue;
+    }
+    timeline.set(frame, { [name]: motionAt(segment, property, segment.in) }, 0);
+    const inside = keys
+      .map((key) => key.t)
+      .filter((t) => t > segment.in + epsilon && t < segment.out - epsilon);
+    const times = [segment.in, ...inside, segment.out];
+    for (let index = 0; index < times.length - 1; index += 1) {
+      const from = times[index]!;
+      const to = times[index + 1]!;
+      const a = motionAt(segment, property, from);
+      const b = motionAt(segment, property, to);
+      if (Math.abs(a - b) < epsilon) continue;
+      const governing = [...keys]
+        .reverse()
+        .find((key) => key.t <= from + epsilon);
+      const whole =
+        governing &&
+        Math.abs(governing.t - from) < epsilon &&
+        keys.some((key) => Math.abs(key.t - to) < epsilon);
+      if (governing?.ease === "hold") {
+        timeline.set(frame, { [name]: b }, at(to));
+      } else if (whole) {
+        timeline.fromTo(
+          frame,
+          { [name]: a },
+          {
+            [name]: b,
+            duration: to - from,
+            ease: gsapEaseOf(governing),
+            immediateRender: false,
+          },
+          at(from),
+        );
+      } else {
+        const steps = 8;
+        for (let step = 0; step < steps; step += 1) {
+          const t0 = from + ((to - from) * step) / steps;
+          const t1 = from + ((to - from) * (step + 1)) / steps;
+          timeline.fromTo(
+            frame,
+            { [name]: motionAt(segment, property, t0) },
+            {
+              [name]: motionAt(segment, property, t1),
+              duration: t1 - t0,
+              ease: "none",
+              immediateRender: false,
+            },
+            at(t0),
+          );
+        }
+      }
+    }
+  }
+}
+
 function byId(root: HTMLElement, id: string): HTMLElement | null {
   return root.querySelector<HTMLElement>(
     `[id="${id.replace(/[\\"]/g, "\\$&")}"]`,
@@ -155,7 +257,16 @@ export function footageTimeline(
       next &&
       (next.segment.transition === "slide" ||
         next.segment.transition === "swipe")
-        ? Math.min(0.4, (next.end - next.start) / 2)
+        ? Math.min(
+            0.4 *
+              (next.segment.transitionLength
+                ? Math.max(
+                    0.25,
+                    Math.min(5, next.segment.transitionLength / 0.35),
+                  )
+                : 1),
+            (next.end - next.start) / 2,
+          )
         : 0;
     timeline.set(shot, { autoAlpha: 1 }, start);
     if (!last) timeline.set(shot, { autoAlpha: 0 }, end + pushedOut);
@@ -199,18 +310,26 @@ export function footageTimeline(
         start,
       );
 
+    // The clip's own motion: its transform and keyframes, on the frame around the picture.
+    const frame = byId(root, `fx-xf-${segment.id}`);
+    if (frame) animateMotion(timeline, frame, segment, start);
+
     // The incoming shot's transition, and what the outgoing one does into it.
     const previous = placed[index - 1];
     const outgoing = previous
       ? byId(root, `fx-shot-${previous.segment.id}`)
       : null;
-    const into = Math.min(0.35, (end - start) / 2);
+    // A length set on the clip stretches its transition's moves alike.
+    const stretch = segment.transitionLength
+      ? Math.max(0.25, Math.min(5, segment.transitionLength / 0.35))
+      : 1;
+    const into = Math.min(0.35 * stretch, (end - start) / 2);
     const away = previous
-      ? Math.min(0.2, (previous.end - previous.start) / 3)
+      ? Math.min(0.2 * stretch, (previous.end - previous.start) / 3)
       : 0;
     switch (index === 0 ? "cut" : segment.transition) {
       case "slide": {
-        const slide = Math.min(0.4, (end - start) / 2);
+        const slide = Math.min(0.4 * stretch, (end - start) / 2);
         if (outgoing)
           timeline.fromTo(
             outgoing,
@@ -316,7 +435,7 @@ export function footageTimeline(
       case "swipe": {
         // The next shot pushes the last one up and away, both smeared by the
         // speed, then settles: the vertical move short-form video is cut with.
-        const swipe = Math.min(0.32, (end - start) / 2);
+        const swipe = Math.min(0.32 * stretch, (end - start) / 2);
         if (outgoing)
           timeline.fromTo(
             outgoing,
@@ -1276,6 +1395,125 @@ function mountCardFilm(
   );
 }
 
+/** A word as letters (graphemes, so Khmer clusters stay whole), each its own span. */
+function splitLetters(word: HTMLElement): HTMLElement[] {
+  const done = [...word.querySelectorAll<HTMLElement>(".fx-letter")];
+  if (done.length > 0) return done;
+  const text = word.textContent ?? "";
+  const graphemes =
+    typeof Intl.Segmenter === "function"
+      ? Array.from(
+          new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+            text,
+          ),
+          (piece) => piece.segment,
+        )
+      : [...text];
+  word.textContent = "";
+  return graphemes.map((grapheme) => {
+    const span = document.createElement("span");
+    span.className = "fx-letter";
+    span.textContent = grapheme;
+    word.append(span);
+    return span;
+  });
+}
+
+/** A title's chosen entrance, in place of its style's own. */
+function animateEnter(
+  timeline: gsap.core.Timeline,
+  enter: NonNullable<FootageTitle["enter"]>,
+  box: HTMLElement,
+  words: HTMLElement[],
+  start: number,
+  length: number,
+): void {
+  const at = { immediateRender: false };
+  switch (enter) {
+    case "fade":
+      timeline.fromTo(
+        box,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: 0.5, ease: "power1.out", ...at },
+        start,
+      );
+      break;
+    case "pop":
+      timeline.fromTo(
+        box,
+        { scale: 0.4, autoAlpha: 0 },
+        { scale: 1, autoAlpha: 1, duration: 0.5, ease: "back.out(2)", ...at },
+        start,
+      );
+      break;
+    case "rise":
+      timeline.fromTo(
+        box,
+        { yPercent: 60, autoAlpha: 0 },
+        {
+          yPercent: 0,
+          autoAlpha: 1,
+          duration: 0.55,
+          ease: "power3.out",
+          ...at,
+        },
+        start,
+      );
+      break;
+    case "drop":
+      timeline.fromTo(
+        box,
+        { yPercent: -80, autoAlpha: 0 },
+        { yPercent: 0, autoAlpha: 1, duration: 0.6, ease: "bounce.out", ...at },
+        start,
+      );
+      break;
+    case "blur":
+      timeline.fromTo(
+        box,
+        { filter: "blur(18px)", autoAlpha: 0, scale: 1.08 },
+        {
+          filter: "blur(0px)",
+          autoAlpha: 1,
+          scale: 1,
+          duration: 0.6,
+          ease: "power2.out",
+          ...at,
+        },
+        start,
+      );
+      break;
+    case "words":
+      timeline.fromTo(
+        words,
+        { autoAlpha: 0, y: 30 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.4,
+          stagger: 0.09,
+          ease: "power3.out",
+          ...at,
+        },
+        start,
+      );
+      break;
+    case "typewriter": {
+      // Letter by letter, over at most half its time on screen.
+      const pieces = words.flatMap((word) => splitLetters(word));
+      const step = Math.min(0.06, (length * 0.5) / Math.max(1, pieces.length));
+      for (const [index, piece] of pieces.entries())
+        timeline.fromTo(
+          piece,
+          { autoAlpha: 0 },
+          { autoAlpha: 1, duration: 0.01, ...at },
+          start + index * step,
+        );
+      break;
+    }
+  }
+}
+
 function animateTitle(
   root: HTMLElement,
   timeline: gsap.core.Timeline,
@@ -1296,202 +1534,205 @@ function animateTitle(
   // The last title stays to the final frame.
   if (end < total - 0.01) timeline.set(element, { autoAlpha: 0 }, end);
 
-  switch (title.style) {
-    case "point": {
-      // A checklist point: its tick pops in, then the highlighted words sweep on.
-      const icon = element.querySelector<HTMLElement>(".fx-title-icon");
-      if (icon)
+  if (title.enter)
+    animateEnter(timeline, title.enter, box, words, start, end - start);
+  else
+    switch (title.style) {
+      case "point": {
+        // A checklist point: its tick pops in, then the highlighted words sweep on.
+        const icon = element.querySelector<HTMLElement>(".fx-title-icon");
+        if (icon)
+          timeline.fromTo(
+            icon,
+            { scale: 0, rotation: -120 },
+            {
+              scale: 1,
+              rotation: 0,
+              duration: 0.42,
+              ease: "back.out(2.2)",
+              immediateRender: false,
+            },
+            start,
+          );
         timeline.fromTo(
-          icon,
-          { scale: 0, rotation: -120 },
+          text,
+          { clipPath: "inset(-20% 100% -20% 0)" },
+          {
+            clipPath: "inset(-20% -2% -20% 0)",
+            duration: 0.45,
+            ease: "power3.out",
+            immediateRender: false,
+          },
+          start + 0.12,
+        );
+        break;
+      }
+      case "kinetic":
+        // Giant-to-settle: enters huge and blurred, pulls back into focus word by word.
+        timeline.fromTo(
+          box,
+          { scale: 2.1, filter: "blur(10px)" },
           {
             scale: 1,
-            rotation: 0,
-            duration: 0.42,
+            filter: "blur(0px)",
+            duration: 0.7,
+            ease: "expo.out",
+            immediateRender: false,
+          },
+          start,
+        );
+        timeline.fromTo(
+          words,
+          { autoAlpha: 0, y: 40 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.5,
+            stagger: 0.06,
+            ease: "back.out(1.35)",
+            immediateRender: false,
+          },
+          start,
+        );
+        timeline.to(
+          box,
+          {
+            scale: 1.04,
+            duration: Math.max(0.1, end - start - 0.7 - leave),
+            ease: "none",
+          },
+          start + 0.7,
+        );
+        break;
+      case "badge":
+        timeline.fromTo(
+          box,
+          { scale: 0, rotation: -28 },
+          {
+            scale: 1,
+            rotation: -8,
+            duration: 0.6,
             ease: "back.out(2.2)",
             immediateRender: false,
           },
           start,
         );
-      timeline.fromTo(
-        text,
-        { clipPath: "inset(-20% 100% -20% 0)" },
-        {
-          clipPath: "inset(-20% -2% -20% 0)",
-          duration: 0.45,
-          ease: "power3.out",
-          immediateRender: false,
-        },
-        start + 0.12,
-      );
-      break;
+        timeline.fromTo(
+          words,
+          { autoAlpha: 0, scale: 0.6 },
+          {
+            autoAlpha: 1,
+            scale: 1,
+            duration: 0.35,
+            stagger: 0.05,
+            ease: "back.out(1.8)",
+            immediateRender: false,
+          },
+          start + 0.18,
+        );
+        // Never static: the sticker keeps breathing while it is up.
+        timeline.to(
+          box,
+          {
+            scale: 1.06,
+            duration: 0.5,
+            ease: "sine.inOut",
+            repeat: Math.max(0, Math.floor((end - start - 0.9) / 0.5)),
+            yoyo: true,
+          },
+          start + 0.6,
+        );
+        break;
+      case "lower-third":
+        timeline.fromTo(
+          box,
+          { xPercent: -120 },
+          {
+            xPercent: 0,
+            duration: 0.55,
+            ease: "expo.out",
+            immediateRender: false,
+          },
+          start,
+        );
+        timeline.fromTo(
+          words,
+          { autoAlpha: 0, x: -24 },
+          {
+            autoAlpha: 1,
+            x: 0,
+            duration: 0.4,
+            stagger: 0.04,
+            ease: "power3.out",
+            immediateRender: false,
+          },
+          start + 0.15,
+        );
+        break;
+      case "cta":
+        timeline.fromTo(
+          box,
+          { yPercent: 140, scale: 0.9 },
+          {
+            yPercent: 0,
+            scale: 1,
+            duration: 0.6,
+            ease: "back.out(1.4)",
+            immediateRender: false,
+          },
+          start,
+        );
+        timeline.fromTo(
+          words,
+          { autoAlpha: 0, y: 24 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.4,
+            stagger: 0.05,
+            ease: "back.out(1.35)",
+            immediateRender: false,
+          },
+          start + 0.2,
+        );
+        timeline.to(
+          box,
+          {
+            scale: 1.05,
+            duration: 0.45,
+            ease: "sine.inOut",
+            repeat: Math.max(0, Math.floor((end - start - 0.9) / 0.45)),
+            yoyo: true,
+          },
+          start + 0.65,
+        );
+        break;
+      default:
+        timeline.fromTo(
+          words,
+          { autoAlpha: 0, yPercent: 110, rotation: 4 },
+          {
+            autoAlpha: 1,
+            yPercent: 0,
+            rotation: 0,
+            duration: 0.5,
+            stagger: 0.05,
+            ease: "back.out(1.35)",
+            immediateRender: false,
+          },
+          start,
+        );
+        timeline.to(
+          box,
+          {
+            y: -10,
+            duration: Math.max(0.1, end - start - 0.5 - leave),
+            ease: "none",
+          },
+          start + 0.5,
+        );
+        break;
     }
-    case "kinetic":
-      // Giant-to-settle: enters huge and blurred, pulls back into focus word by word.
-      timeline.fromTo(
-        box,
-        { scale: 2.1, filter: "blur(10px)" },
-        {
-          scale: 1,
-          filter: "blur(0px)",
-          duration: 0.7,
-          ease: "expo.out",
-          immediateRender: false,
-        },
-        start,
-      );
-      timeline.fromTo(
-        words,
-        { autoAlpha: 0, y: 40 },
-        {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.5,
-          stagger: 0.06,
-          ease: "back.out(1.35)",
-          immediateRender: false,
-        },
-        start,
-      );
-      timeline.to(
-        box,
-        {
-          scale: 1.04,
-          duration: Math.max(0.1, end - start - 0.7 - leave),
-          ease: "none",
-        },
-        start + 0.7,
-      );
-      break;
-    case "badge":
-      timeline.fromTo(
-        box,
-        { scale: 0, rotation: -28 },
-        {
-          scale: 1,
-          rotation: -8,
-          duration: 0.6,
-          ease: "back.out(2.2)",
-          immediateRender: false,
-        },
-        start,
-      );
-      timeline.fromTo(
-        words,
-        { autoAlpha: 0, scale: 0.6 },
-        {
-          autoAlpha: 1,
-          scale: 1,
-          duration: 0.35,
-          stagger: 0.05,
-          ease: "back.out(1.8)",
-          immediateRender: false,
-        },
-        start + 0.18,
-      );
-      // Never static: the sticker keeps breathing while it is up.
-      timeline.to(
-        box,
-        {
-          scale: 1.06,
-          duration: 0.5,
-          ease: "sine.inOut",
-          repeat: Math.max(0, Math.floor((end - start - 0.9) / 0.5)),
-          yoyo: true,
-        },
-        start + 0.6,
-      );
-      break;
-    case "lower-third":
-      timeline.fromTo(
-        box,
-        { xPercent: -120 },
-        {
-          xPercent: 0,
-          duration: 0.55,
-          ease: "expo.out",
-          immediateRender: false,
-        },
-        start,
-      );
-      timeline.fromTo(
-        words,
-        { autoAlpha: 0, x: -24 },
-        {
-          autoAlpha: 1,
-          x: 0,
-          duration: 0.4,
-          stagger: 0.04,
-          ease: "power3.out",
-          immediateRender: false,
-        },
-        start + 0.15,
-      );
-      break;
-    case "cta":
-      timeline.fromTo(
-        box,
-        { yPercent: 140, scale: 0.9 },
-        {
-          yPercent: 0,
-          scale: 1,
-          duration: 0.6,
-          ease: "back.out(1.4)",
-          immediateRender: false,
-        },
-        start,
-      );
-      timeline.fromTo(
-        words,
-        { autoAlpha: 0, y: 24 },
-        {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.4,
-          stagger: 0.05,
-          ease: "back.out(1.35)",
-          immediateRender: false,
-        },
-        start + 0.2,
-      );
-      timeline.to(
-        box,
-        {
-          scale: 1.05,
-          duration: 0.45,
-          ease: "sine.inOut",
-          repeat: Math.max(0, Math.floor((end - start - 0.9) / 0.45)),
-          yoyo: true,
-        },
-        start + 0.65,
-      );
-      break;
-    default:
-      timeline.fromTo(
-        words,
-        { autoAlpha: 0, yPercent: 110, rotation: 4 },
-        {
-          autoAlpha: 1,
-          yPercent: 0,
-          rotation: 0,
-          duration: 0.5,
-          stagger: 0.05,
-          ease: "back.out(1.35)",
-          immediateRender: false,
-        },
-        start,
-      );
-      timeline.to(
-        box,
-        {
-          y: -10,
-          duration: Math.max(0.1, end - start - 0.5 - leave),
-          ease: "none",
-        },
-        start + 0.5,
-      );
-      break;
-  }
   if (sub)
     timeline.fromTo(
       sub,

@@ -263,7 +263,7 @@
     border: 0;
     border-radius: 8px;
     background: var(--sl-brand-cobalt, #1f45b0);
-    color: #fff;
+    color: var(--sl-brand-ink, #0c0c0e);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
